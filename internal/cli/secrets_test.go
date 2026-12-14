@@ -13,10 +13,10 @@ import (
 
 // ageKey writes a new age identity where oku looks for one, or at path when it
 // is given, and returns the identity.
-func (m machine) ageKey(t *testing.T, path string) *age.X25519Identity {
+func (m machine) ageKey(t *testing.T, path string) *age.HybridIdentity {
 	t.Helper()
 
-	identity, err := age.GenerateX25519Identity()
+	identity, err := age.GenerateHybridIdentity()
 	must(t, err)
 
 	if path == "" {
@@ -30,7 +30,7 @@ func (m machine) ageKey(t *testing.T, path string) *age.X25519Identity {
 }
 
 // encrypt writes plaintext as an age file beside the global list.
-func (m machine) encrypt(t *testing.T, name, plaintext string, to *age.X25519Identity) {
+func (m machine) encrypt(t *testing.T, name, plaintext string, to *age.HybridIdentity) {
 	t.Helper()
 
 	var out bytes.Buffer
