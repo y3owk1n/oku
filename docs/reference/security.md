@@ -460,9 +460,14 @@ tree 2.3.2 builds from source and runs these commands on your machine:
 ? run them? y/N
 ```
 
+- The prompt also shows the `shell` and the `env` of a step. A variable such as
+  `BASH_ENV` makes the shell run a file.
 - oku records your answer for that exact manifest, by its sha256, in
-  `<data>/oku/trust/approvals.toml`. The same manifest never asks twice, and a
-  manifest that changed asks again.
+  `<data>/oku/trust/approvals.toml`. A manifest that changed asks again.
+- Your yes covers what the prompt showed. For example, you approve the `[env]` of
+  a package that you download. When you later build it with `--from-source`, oku
+  asks about the build commands. It never asks about the same part of a manifest
+  twice.
 - When stdin is not a terminal, oku refuses, and `--yes` approves. Use `--yes`
   in scripts only for manifests you have read.
 - A package that `oku.lock` holds stays at its locked version when you do not
@@ -490,6 +495,8 @@ tree 2.3.2 builds from source and runs these commands on your machine:
 - A step marked `(wants network)` in the prompt gets the network.
 - oku prints a control character in a package's text as `\x1b` and the like,
   in the prompt, in `oku add --dry-run`, in `oku info`, in search results and in errors.
+  It also prints a character with no width as `\u200b` and the like, and a
+  character that changes the direction of the text.
   A manifest cannot hide part of a command it asks you to approve, move the
   cursor over the prompt, or write to your terminal's clipboard.
 - A package from a trusted cache needs no approval for its commands, because

@@ -1222,7 +1222,15 @@ order step in `prd/product.md`.
 - B413 [5] oku prints each control character in a package's text, other than
   a tab or a newline, as `\x1b` and the like: in the approval prompt, in
   `add --dry-run`, in `oku info`, in search results and in error messages. oku drops a
-  carriage return that comes before a newline.
+  carriage return that comes before a newline. It also prints a character with
+  no width, and one that changes the direction of the text, as `\u200b` and the
+  like. It prints a joiner as it is, since some emoji and scripts need it.
+- B616 [5] An approval covers the parts of a manifest that the prompt showed.
+  The parts are the build commands, the command that generates completions, and
+  `[env]`. oku asks about a part that no prompt showed yet. An approval from an
+  oku that did not record the parts counts only for a manifest with one part.
+- B617 [5] The approval of a build shows the `shell` and each `env` variable of a
+  `run` step.
 - B411 [5] A package that sets `[env]` asks for approval as a build does, even
   from a download, and the prompt lists each variable with its value. Without
   a terminal oku refuses unless `--yes`. The same manifest never asks twice.

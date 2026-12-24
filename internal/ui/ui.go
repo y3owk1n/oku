@@ -812,8 +812,8 @@ func (s Style) KV(w io.Writer, pairs ...[2]string) error {
 	return err
 }
 
-// Clean makes the control characters in text visible, an escape as \x1b, and
-// keeps tabs and newlines. It drops a carriage return before a newline, which
+// Clean makes the characters in text that hidden reports visible, such as an
+// escape as \x1b, and keeps tabs and newlines. It drops a carriage return before a newline, which
 // is how ssh and Windows programs end a line. Text from a package, such as its
 // description or a command it runs, could otherwise move the cursor, hide the
 // rest of a line or write to the terminal's clipboard.
@@ -831,6 +831,8 @@ func Clean(text string) string {
 			b.WriteRune(r)
 		case r < 0x100:
 			fmt.Fprintf(&b, `\x%02x`, r)
+		case r > 0xffff:
+			fmt.Fprintf(&b, `\U%08x`, r)
 		default:
 			fmt.Fprintf(&b, `\u%04x`, r)
 		}
@@ -839,6 +841,14 @@ func Clean(text string) string {
 	return b.String()
 }
 
+// hidden reports whether r is a character that a terminal does not show, or one
+// that changes the order of the text around it. A joiner is part of some emoji
+// and scripts, so it stays.
 func hidden(r rune) bool {
-	return r != '\n' && r != '\t' && unicode.IsControl(r)
+	switch r {
+	case '\n', '\t', '\u200c', '\u200d':
+		return false
+	}
+
+	return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp)
 }

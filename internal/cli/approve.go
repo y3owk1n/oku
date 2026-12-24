@@ -239,7 +239,8 @@ func releaseAge(cmd *cobra.Command, own *list.List, entry list.Entry) (time.Dura
 // approver returns the check that install runs before a build, before an
 // artifact whose completions a command generates, and before a package that
 // sets [env]. A manifest that runs commands, or sets variables in the user's
-// shell, needs the user's approval once per manifest hash.
+// shell, needs the user's approval once per manifest hash. A yes covers what the
+// prompt showed, so after a yes to the variables oku still asks about the build.
 func (e env) approver(
 	cmd *cobra.Command,
 	opts Options,
@@ -262,6 +263,19 @@ func (e env) approver(
 		runs := len(steps) > 0 || generates
 		if !runs && len(m.Env) == 0 {
 			return nil
+		}
+
+		var need []string
+		if len(steps) > 0 {
+			need = append(need, trust.CoversBuild)
+		}
+
+		if generates {
+			need = append(need, completionsPart(*a))
+		}
+
+		if len(m.Env) > 0 {
+			need = append(need, trust.CoversEnv)
 		}
 
 		unsandboxed := ""
@@ -287,7 +301,7 @@ func (e env) approver(
 			return err
 		}
 
-		if approvals.Has(m.SHA256) {
+		if approvals.Has(m.SHA256, need, partsOf(m)) {
 			return nil
 		}
 
@@ -346,10 +360,16 @@ func (e env) approver(
 						text += ", which installs " + steps[i].Package +
 							" and its dependencies and runs none of their scripts"
 					}
-				case steps[i].Network:
-					text, note = *steps[i].Run, "  (wants network)"
 				default:
 					text = *steps[i].Run
+
+					if steps[i].Shell != "" {
+						note = "  (in " + ui.Clean(steps[i].Shell) + ")"
+					}
+
+					if steps[i].Network {
+						note += "  (wants network)"
+					}
 				}
 
 				// A control character in a command could hide part of it, so the user
@@ -365,6 +385,11 @@ func (e env) approver(
 					s.Warn(note),
 					s.Wrap("    "+strings.ReplaceAll(text, "\n", "\n    "), 6),
 				)
+
+				// A variable such as BASH_ENV can make the shell run a file.
+				for _, name := range slices.Sorted(maps.Keys(steps[i].Env)) {
+					fmt.Fprintln(out, s.Wrap("      with "+ui.Clean(name+" = "+steps[i].Env[name]), 8))
+				}
 			}
 
 			// A variable such as GIT_CONFIG_* or PAGER can run a program in every
@@ -447,8 +472,39 @@ func (e env) approver(
 			)
 		}
 
-		return approvals.Add(m.Package.Name, m.SHA256)
+		return approvals.Add(m.Package.Name, m.SHA256, need)
 	}
+}
+
+// partsOf returns each part of m that needs approval, on any platform.
+func partsOf(m *manifest.Manifest) []string {
+	var parts []string
+
+	for _, p := range platform.All() {
+		if len(m.Build.CommandSteps(p)) > 0 {
+			parts = append(parts, trust.CoversBuild)
+
+			break
+		}
+	}
+
+	for _, a := range m.Artifacts {
+		if part := completionsPart(a); a.Completions.Generate != "" && !slices.Contains(parts, part) {
+			parts = append(parts, part)
+		}
+	}
+
+	if len(m.Env) > 0 {
+		parts = append(parts, trust.CoversEnv)
+	}
+
+	return parts
+}
+
+// completionsPart names the command that generates the completions of a. Two
+// artifacts of a manifest may run different ones, and the prompt shows one.
+func completionsPart(a manifest.Artifact) string {
+	return trust.CoversCompletions + ": " + a.Completions.Generate
 }
 
 // interactive reports whether oku can ask the user a question.
