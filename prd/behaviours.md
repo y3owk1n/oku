@@ -2110,5 +2110,8 @@ order step in `prd/product.md`.
 - B543 [11] An `oku.toml` or a manifest that does not parse fails with the
   line and column of the mistake. `list` prints that error above the packages
   the profile holds.
+- B607 [11] An `oku.toml`, a manifest or a `config.toml` with two mistakes in
+  one table gives the same error on every run. An artifact that names two files
+  its archive does not have gives the same error on every install.
 - B544 [11] Notes, the build and `[env]` approval text and its questions go to
   stderr, so stdout holds only what a command reports.
