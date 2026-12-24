@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -248,7 +250,10 @@ func (e env) measureStore(m *meter, holders map[string]*holders) ([]storePath, e
 		used[path] = true
 	}
 
-	var paths []storePath
+	var (
+		paths  []storePath
+		shared []map[string]store.Shared
+	)
 
 	for _, st := range e.stores() {
 		entries, err := os.ReadDir(st.Dir())
@@ -279,16 +284,44 @@ func (e env) measureStore(m *meter, holders map[string]*holders) ([]storePath, e
 			paths = append(paths, storePath{
 				path:    path,
 				store:   st.Dir(),
-				size:    m.storeSize(path, files),
 				frees:   frees,
 				holders: holders[path],
 				unused:  gone,
 			})
+			shared = append(shared, files)
 		}
+	}
+
+	found := make([]scanned, len(paths))
+
+	var (
+		wg   sync.WaitGroup
+		next atomic.Int64
+	)
+
+	for range min(scansAtOnce, len(paths)) {
+		wg.Go(func() {
+			for i := int(next.Add(1)) - 1; i < len(paths); i = int(next.Add(1)) - 1 {
+				found[i] = scan(paths[i].path, shared[i])
+			}
+		})
+	}
+
+	wg.Wait()
+
+	// This loop runs in order, so a file that several store paths share counts at
+	// the same one on every run.
+	for i := range paths {
+		paths[i].size = m.add(found[i])
 	}
 
 	return paths, nil
 }
+
+// scansAtOnce is how many store paths du scans at once. For 1.4 million files on
+// macOS, 4 scans took half the time of 1. 8 scans took 1 second less than 4 and
+// nearly twice the CPU time.
+const scansAtOnce = 4
 
 // area is one place where oku keeps files.
 type area struct {
@@ -653,13 +686,57 @@ type meter struct {
 // size is the bytes of the files under path, or of path itself when it is a
 // file. What it cannot read counts as nothing.
 func (m *meter) size(path string) int64 {
-	return m.storeSize(path, nil)
+	return m.add(scan(path, nil))
 }
 
-// storeSize is size for a store path, and counts each file of files once by
-// its content.
-func (m *meter) storeSize(path string, files map[string]store.Shared) int64 {
-	var size int64
+// add returns the bytes of the scanned files that m has not counted yet.
+func (m *meter) add(s scanned) int64 {
+	size := s.single
+
+	for _, f := range s.shared {
+		if f.key != "" {
+			if m.shared[f.key] {
+				continue
+			}
+
+			m.shared[f.key] = true
+		}
+
+		if f.linked {
+			if m.seen[f.id] {
+				continue
+			}
+
+			m.seen[f.id] = true
+		}
+
+		size += f.size
+	}
+
+	return size
+}
+
+// scanned is what scan found under one path.
+type scanned struct {
+	// single is the bytes of the files that share nothing and have one link.
+	single int64
+	shared []sharedFile
+}
+
+// sharedFile is a file whose content other store paths share, or that has several
+// hard links.
+type sharedFile struct {
+	// key names the content that the store shares, or is empty.
+	key    string
+	id     fileID
+	linked bool
+	size   int64
+}
+
+// scan reads the sizes of the files under path. files are the shared files of a
+// store path, and nil for any other path.
+func scan(path string, files map[string]store.Shared) scanned {
+	var found scanned
 
 	_ = filepath.WalkDir(path, func(file string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() {
@@ -671,32 +748,23 @@ func (m *meter) storeSize(path string, files map[string]store.Shared) int64 {
 			return nil
 		}
 
-		id, linked := idOf(file, info)
+		f := sharedFile{size: info.Size()}
+		f.id, f.linked = idOf(file, info)
 
 		if rel, err := filepath.Rel(path, file); err == nil {
-			if f, ok := files[filepath.ToSlash(rel)]; ok {
-				if m.shared[f.Key] {
-					return nil
-				}
-
-				m.shared[f.Key] = true
-			}
+			f.key = files[filepath.ToSlash(rel)].Key
 		}
 
-		if linked {
-			if m.seen[id] {
-				return nil
-			}
-
-			m.seen[id] = true
+		if f.key == "" && !f.linked {
+			found.single += f.size
+		} else {
+			found.shared = append(found.shared, f)
 		}
-
-		size += info.Size()
 
 		return nil
 	})
 
-	return size
+	return found
 }
 
 // sizeExcept is size of the entries of dir other than those named in skip.
