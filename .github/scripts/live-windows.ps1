@@ -1606,6 +1606,8 @@ Set-Content -Encoding ascii (Join-Path $tab '_tab.ps1') @'
 $global:tabRan = $true
 Register-ArgumentCompleter -Native -CommandName plaintab, wraptab -ScriptBlock { 'from-the-file' }
 '@
+New-Item -ItemType Directory -Force (Join-Path $tab 'tab-notes') | Out-Null
+Set-Content -Encoding ascii (Join-Path $tab 'tab-notes\a.txt') 'a note'
 $tabZip = Join-Path $fixtures 'tab.zip'
 Compress-Archive -Force -Path (Join-Path $tab '*') -DestinationPath $tabZip
 Set-Content (Join-Path $fixtures 'tab.toml') @"
@@ -1617,8 +1619,15 @@ value = "1.0.0"
 url = "file:///$($tabZip -replace '\\', '/')"
 bin = ["plaintab.exe", { name = "wraptab", run = "cmd", args = ["/C", "{{pkg}}/tool.cmd"] }]
 completions = { pwsh = "_tab.ps1" }
+share = ["tab-notes"]
 "@
 Oku add (Join-Path $fixtures 'tab.toml') --yes
+# This runner may create symlinks, so the store holds them for these.
+$tabShare = Join-Path $env:XDG_DATA_HOME 'oku\profiles\global\current\share'
+Check 'B630: a file and a folder that the store holds as symlinks open in the profile' {
+    ((Get-Content -Raw "$tabShare\completions\pwsh\_tab.ps1") -match 'from-the-file') -and
+    ((Get-Content "$tabShare\tab-notes\a.txt") -eq 'a note')
+}
 $tabScript = Join-Path $fixtures 'tab.ps1'
 Set-Content -Encoding ascii $tabScript @"
 Invoke-Expression ((& '$oku' hook pwsh) -join [Environment]::NewLine)
@@ -1641,6 +1650,7 @@ foreach ($shell in 'pwsh', 'powershell') {
 $hook = (& $oku hook pwsh) -join "`n"
 Check 'B627: the hook names no .shim file' { ($hook -match "_oku_register 'wraptab'") -and ($hook -notmatch "_oku_register '[^']*\.shim'") }
 Oku remove tab
+Check 'B630: remove takes the folder away' { -not (Test-Path "$tabShare\tab-notes") }
 
 # A machine without PowerShell 7 builds registry packages with the Windows
 # PowerShell 5.1 that Windows ships. The runner has PowerShell 7, so its
