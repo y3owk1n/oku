@@ -561,6 +561,9 @@ order step in `prd/product.md`.
   the ref the lock has. It names each other package of the lock on stderr and
   connects to no host for it. A manifest there follows the same rules for local
   files, repos and URLs as in `sync` (B420, B538, B540).
+- B613 [3] A lock fails to parse when a `commit` or `tag_commit` is not a full
+  commit hash, when a tag holds `..`, its encoded form or a backslash, or when a
+  version is only dots. The error names the package.
 - B268 [3] With `version.from = "github-releases"`, `add` and `update` check a
   file of the repo's release that has no `sha256` or `sha256_url` against the
   sha256 GitHub reports for it, and do not trust it on first use. The same
@@ -1389,6 +1392,15 @@ order step in `prd/product.md`.
   question names who serves its downloads for this machine when that is not
   its source: the host, or on a shared host such as `github.com` the host and
   owner. Registry packages get no such line.
+- B612 [7] An inferred manifest in a project's `oku.lock`, or in one of its deps,
+  needs its own trust when it names a download, a version source, a git repo or
+  a dep of another owner, host or registry package. So does one with a command,
+  a service, a variable, a `[host]` package or a build step that inference does
+  not write. `sync`, `update` and `add` name each of these and ask, also when
+  the user trusts the source. `oku allow` and `--yes` trust the manifest. The
+  answer covers that exact manifest for that ref, and oku keeps a sha256 of both
+  in `trust/sources.toml`. A manifest that oku inferred on this machine needs no
+  question.
 - B324 [7] The hook sets `OKU_PROJECT` to the project's directory while the
   project applies, and removes it outside one or when the project does not
   apply. `oku exec` sets it for its command in a project.
