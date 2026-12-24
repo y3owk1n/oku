@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"maps"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -19,6 +21,7 @@ import (
 	"github.com/y3owk1n/oku/internal/manifest"
 	"github.com/y3owk1n/oku/internal/npm"
 	"github.com/y3owk1n/oku/internal/ref"
+	"github.com/y3owk1n/oku/internal/source"
 )
 
 // lockedText is a manifest in a project's oku.lock that oku would not infer from
@@ -33,11 +36,32 @@ type lockedText struct {
 
 // foreignTexts returns the inferred manifests of locked, and of its deps, that
 // name a place or a command that inference would not write for their ref.
-func (e env) foreignTexts(own *list.List, locked *lock.Lock, trusted func(string) bool) []lockedText {
+func (e env) foreignTexts(own *list.List, locked *lock.Lock, trusted func(string) bool) ([]lockedText, error) {
 	var found []lockedText
 
-	// The runtimes of the list have a question of their own.
+	config, err := source.Read(e.ConfigPath())
+	if err != nil {
+		return nil, err
+	}
+
+	// oku asks about the runtimes of the list on their own. The ones in
+	// config.toml are the user's.
 	runtimes := map[string]bool{infer.UV: true}
+
+	for name, value := range config.Runtimes {
+		d, err := manifest.ParseDep(value)
+		if err != nil {
+			return nil, fmt.Errorf("runtimes.%s in %s: %w", name, e.ConfigPath(), err)
+		}
+
+		if d.Ref, err = config.Expand(d.Ref); err != nil {
+			return nil, fmt.Errorf("runtimes.%s in %s: %w", name, e.ConfigPath(), err)
+		}
+
+		if r, err := ref.ParseIn(filepath.Dir(e.ConfigPath()), d.Ref); err == nil {
+			runtimes[r.String()] = true
+		}
+	}
 
 	for _, d := range own.Runtimes {
 		if r, err := ref.ParseIn(e.Project, d.Ref); err == nil {
@@ -67,7 +91,7 @@ func (e env) foreignTexts(own *list.List, locked *lock.Lock, trusted func(string
 		read(p.Name, p)
 	}
 
-	return found
+	return found, nil
 }
 
 // textKey is how trust/sources.toml names a manifest that the user trusted for

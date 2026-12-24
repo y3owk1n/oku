@@ -101,6 +101,11 @@ func (e env) untrusted() (*untrustedError, error) {
 		return nil, err
 	}
 
+	texts, err := e.foreignTexts(own, locked, trusted)
+	if err != nil {
+		return nil, err
+	}
+
 	found := untrustedError{project: e.Project, origins: map[string][]string{}, downloads: map[string][]string{}}
 	check := func(what, s string) error {
 		r, err := ref.ParseIn(e.Project, s)
@@ -133,7 +138,7 @@ func (e env) untrusted() (*untrustedError, error) {
 		}
 	}
 
-	for _, text := range e.foreignTexts(own, locked, trusted) {
+	for _, text := range texts {
 		if !trusted(text.key) {
 			found.texts = append(found.texts, text)
 		}
@@ -194,8 +199,13 @@ func (e env) trustInferred(locked *lock.Lock) error {
 		return err
 	}
 
+	texts, err := e.foreignTexts(own, locked, trusted)
+	if err != nil {
+		return err
+	}
+
 	var keys []string
-	for _, text := range e.foreignTexts(own, locked, trusted) {
+	for _, text := range texts {
 		keys = append(keys, text.key)
 	}
 
@@ -347,6 +357,10 @@ func (e env) recordTrust(cmd *cobra.Command, found *untrustedError) error {
 
 	for _, text := range found.texts {
 		finished(cmd.ErrOrStderr(), "trusted the manifest that oku.lock holds for %s", printable(text.name))
+
+		for _, why := range text.why {
+			fmt.Fprintf(cmd.ErrOrStderr(), "  %s %s\n", printable(text.name), why)
+		}
 	}
 
 	return nil

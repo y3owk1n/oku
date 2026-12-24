@@ -111,7 +111,8 @@ func TestB612AnInferredManifestInAProjectsLockNamesWhoServesIt(t *testing.T) {
 			}
 
 			// A yes is for this source of this package, and oku keeps it.
-			if out, err := m.run(t, "", "allow"); err != nil || !strings.Contains(out, "trusted the manifest that oku.lock holds for tool") {
+			if out, err := m.run(t, "", "allow"); err != nil || !strings.Contains(out, "trusted the manifest that oku.lock holds for tool\n") ||
+				!strings.Contains(out, "\n  tool "+c.from) {
 				t.Fatalf("allow does not name what it trusted: %v\n%s", err, out)
 			}
 
@@ -231,5 +232,25 @@ func TestB612AYesCoversTheTextForOneRef(t *testing.T) {
 
 	if out, err := m.run(t, "", "sync"); err == nil || !strings.Contains(err.Error(), "goes beyond github:other/tool") {
 		t.Fatalf("want a question for the same text under another ref, got %v\n%s", err, out)
+	}
+}
+
+func TestB612ARuntimeOfTheUsersConfigNeedsNoQuestion(t *testing.T) {
+	text := inferredHead + "[version]\nfrom = \"npm\"\nrepo = \"tool\"\n[runtime]\ndeps = [\"github:acme/node\"]\n" +
+		"[[artifact]]\nurl = \"https://registry.npmjs.org/tool/-/tool-{{version}}.tgz\"\n" +
+		"bin = [{ name = \"tool\", run = \"{{dep.node.prefix}}/bin/node\", args = [\"{{pkg}}/cli.js\"] }]\n"
+
+	m := lockedProject(t, "npm:tool", text, "npm:tool")
+	if _, err := m.run(t, "", "sync"); err == nil || !strings.Contains(err.Error(), "tool downloads from github:acme/node") {
+		t.Fatalf("want a question for a runtime that nobody here named, got %v", err)
+	}
+
+	path := filepath.Join(m.config, "config.toml")
+	data, err := os.ReadFile(path)
+	must(t, err)
+	must(t, os.WriteFile(path, append(data, []byte("[runtimes]\nnode = \"github:acme/node\"\n")...), 0o644))
+
+	if out, err := m.run(t, "", "allow"); err != nil || strings.Contains(out, "trusted") {
+		t.Fatalf("oku asks about the runtime of config.toml: %v\n%s", err, out)
 	}
 }

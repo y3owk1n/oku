@@ -385,8 +385,9 @@ oku does not write when it infers. It asks even when you trust the source:
 
 A `cask:`, `scoop:` or `winget:` package often downloads from a host that its
 ref does not name, so oku asks about it once. Your yes covers that exact
-manifest for that ref, and oku asks again when the manifest changes. A manifest
-that oku inferred on this machine needs no question.
+manifest for that ref, and oku asks again when the manifest changes. `oku allow`
+does not ask. It trusts the manifest and prints the same lines. A manifest that
+oku inferred on this machine needs no question.
 
 You trust a source without being asked when you:
 
