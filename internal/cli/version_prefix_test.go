@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/y3owk1n/oku/internal/lock"
 )
 
 func TestB608AVersionMayStartWithTheVOfItsTag(t *testing.T) {
@@ -61,7 +63,54 @@ func TestB608TheListTheDepsAndAFixedVersionTakeAVToo(t *testing.T) {
 		}
 	}
 
+	if got := m.lockedDep(t, "tool", data); got != "1.4.0" {
+		t.Fatalf("tool took data %s, want 1.4.0, the newest below v1.5", got)
+	}
+
 	if _, err := m.run(t, "", "add", tool+"@v3", "--yes"); err == nil {
 		t.Fatal("add @v3 took a manifest with the version v2.0")
 	}
+}
+
+func TestB608ARuntimeOfTheListAndOfTheConfigTakesAV(t *testing.T) {
+	for _, file := range []string{"oku.toml", "config.toml"} {
+		t.Run(file, func(t *testing.T) {
+			m := goMachine(t, "1.2.0")
+			m.opts.GitHubAPI = newReleaseServer(t, "v1.0.0", "v2.0.0").URL + "/api"
+
+			archive, sum := m.archive(t, "go", map[string]string{"bin/go": fakeGo})
+			goRef := filepath.Join(m.fixtures, "go.toml")
+			must(t, os.WriteFile(goRef, []byte("[package]\nname = \"go\"\n"+
+				"[version]\nfrom = \"github-releases\"\nrepo = \"owner/tool\"\nstrip_prefix = \"v\"\n"+
+				"[[artifact]]\nurl = \"file://"+archive+"\"\nsha256 = \""+sum+"\"\nbin = [\"bin/go\"]\n"), 0o644))
+
+			must(t, os.WriteFile(filepath.Join(m.config, "oku.toml"), nil, 0o644))
+			must(t, os.WriteFile(filepath.Join(m.config, file),
+				[]byte("[runtimes]\ngo = { ref = \""+goRef+"\", version = \"<v2\" }\n"), 0o644))
+
+			if out, err := m.run(t, "", "add", "go:example.com/tool@v1.2.0", "--yes"); err != nil {
+				t.Fatalf("add: %v\n%s", err, out)
+			}
+
+			if got := m.lockedDep(t, "tool", goRef); got != "1.0.0" {
+				t.Fatalf("the build took go %q, want 1.0.0, the newest below v2", got)
+			}
+		})
+	}
+}
+
+// lockedDep returns the version of the dep ref that the global lock pins for the
+// package name.
+func (m machine) lockedDep(t *testing.T, name, ref string) string {
+	t.Helper()
+
+	locked, err := lock.Read(filepath.Join(m.config, "oku.lock"))
+	must(t, err)
+
+	pkg, ok := locked.Find(name)
+	if !ok {
+		t.Fatalf("the lock has no %s", name)
+	}
+
+	return pkg.FindDep(ref).Version
 }
