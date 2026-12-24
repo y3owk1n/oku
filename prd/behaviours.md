@@ -1231,6 +1231,13 @@ order step in `prd/product.md`.
   oku that did not record the parts counts only for a manifest with one part.
 - B617 [5] The approval of a build shows the `shell` and each `env` variable of a
   `run` step.
+- B618 [5] B413 also holds for the text of a list and of `oku.lock`, in each
+  question, table, progress line and warning. oku prints a newline in a name as
+  `\n`, so a name cannot add a line. The shell hook prints its hint with
+  `printf` in zsh and bash, because the `echo` of zsh turns `\x1b` back into the
+  character. Shell completion leaves out a name in `oku.lock` that no package can
+  have. `--json`, `oku env`, a printed manifest and service logs hold the exact
+  text.
 - B411 [5] A package that sets `[env]` asks for approval as a build does, even
   from a download, and the prompt lists each variable with its value. Without
   a terminal oku refuses unless `--yes`. The same manifest never asks twice.
