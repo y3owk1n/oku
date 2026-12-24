@@ -37,7 +37,8 @@ works in `profile.ps1` beside it, which every host reads, and in the
 and follows `Documents` to OneDrive when Windows keeps it there.
 
 PowerShell also loads the completions that installed packages ship, from the
-profile's `share\completions\pwsh`.
+profile's `share\completions\pwsh`. It runs a package's file when you press Tab
+after a program of that package.
 
 ## Know why a profile looks different
 

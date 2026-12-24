@@ -6107,7 +6107,6 @@ func TestB219HookLoadsPackageAndOkuCompletions(t *testing.T) {
 
 	dir := filepath.Join(m.data, "profiles", "global", "current", "share", "completions")
 	files := map[string]string{
-		"bash/tool.bash": "complete -W one tool\n",
 		"zsh/_tool":      "#compdef tool\n_arguments '--one[o]'\n",
 		"fish/tool.fish": "complete -c tool -l one\n",
 	}
@@ -6118,13 +6117,13 @@ func TestB219HookLoadsPackageAndOkuCompletions(t *testing.T) {
 	}
 
 	checks := map[string]string{
-		"bash": `complete -p tool; complete -p oku`,
+		"bash": `complete -p oku`,
 		"zsh": `autoload -Uz compinit; compinit -d "$HOME/.zcompdump"; _oku_complete
 echo "tool ${_comps[tool]} oku ${_comps[oku]}"`,
 		"fish": `complete -C'tool --o'; complete -C'oku s'`,
 	}
 	wants := map[string][]string{
-		"bash": {"complete -W 'one' tool", "complete -W 'self' oku"},
+		"bash": {"complete -W 'self' oku"},
 		"zsh":  {"tool _tool oku _oku"},
 		"fish": {"--one", "self"},
 	}

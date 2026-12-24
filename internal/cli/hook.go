@@ -16,10 +16,68 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/y3owk1n/oku/internal/list"
+	"github.com/y3owk1n/oku/internal/profile"
 	"github.com/y3owk1n/oku/internal/shellhook"
 	"github.com/y3owk1n/oku/internal/trust"
 	"github.com/y3owk1n/oku/internal/ui"
 )
+
+// completionsOf returns the programs of prof whose packages ship completions
+// for shell, sorted, with the files to load for each. A program without a file
+// of its own name gets every file of its package, since one file may complete
+// several programs. It is empty when oku cannot read prof, so the hook still
+// sets PATH.
+func completionsOf(prof *profile.Profile, shell string) []shellhook.Completion {
+	switch shell {
+	case "powershell":
+		shell = "pwsh"
+	case "bash", "pwsh":
+	default:
+		return nil
+	}
+
+	pkgs, err := prof.Packages()
+	if err != nil {
+		return nil
+	}
+
+	files := map[string][]string{}
+
+	for _, pkg := range pkgs {
+		var all []string
+
+		own := map[string]string{}
+
+		shipped, _ := os.ReadDir(filepath.Join(pkg.StorePath, "share", "completions", shell))
+		for _, entry := range shipped {
+			file := filepath.Join(prof.ShareDir(), "completions", shell, entry.Name())
+			all = append(all, file)
+
+			name := strings.TrimPrefix(strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name())), "_")
+			own[name] = file
+			files[name] = []string{file}
+		}
+
+		if len(all) == 0 {
+			continue
+		}
+
+		programs, _ := os.ReadDir(filepath.Join(pkg.StorePath, "bin"))
+		for _, entry := range programs {
+			name := strings.TrimSuffix(entry.Name(), ".exe")
+			if own[name] == "" {
+				files[name] = all
+			}
+		}
+	}
+
+	var out []shellhook.Completion
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		out = append(out, shellhook.Completion{Program: name, Files: files[name]})
+	}
+
+	return out
+}
 
 func newHookCmd(opts Options) *cobra.Command {
 	oku := displayPath(opts.Executable)
@@ -57,7 +115,7 @@ func newHookCmd(opts Options) *cobra.Command {
 			}
 
 			code, err := shellhook.Hook(
-				args[0], dirs, filepath.Join(prof.ShareDir(), "completions"), oku,
+				args[0], dirs, filepath.Join(prof.ShareDir(), "completions"), completionsOf(prof, args[0]), oku,
 			)
 			if err != nil {
 				return err

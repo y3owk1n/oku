@@ -147,12 +147,20 @@ func keepLocal(shell, value string, quote func(string) string) string {
 	}
 }
 
+// Completion is what bash or PowerShell loads when the user first completes a
+// program: the completion files of its package.
+type Completion struct {
+	Program string
+	Files   []string
+}
+
 // Hook returns the code a shell's startup file loads. It puts dirs on PATH, the
-// first one in front, loads the completions of installed programs and of oku
-// itself, and runs "oku env" before each prompt. dirs are oku's own directory
-// and the global profile's bin, completions is the profile's share/completions,
-// and oku is the path of the binary. The one hook line is the whole shell setup.
-func Hook(shell string, dirs []string, completions, oku string) (string, error) {
+// first one in front, sets up the completions of installed programs, loads those
+// of oku itself, and runs "oku env" before each prompt. dirs are oku's own
+// directory and the global profile's bin, completions is the profile's
+// share/completions, programs is for bash and PowerShell, and oku is the path of
+// the binary. The one hook line is the whole shell setup.
+func Hook(shell string, dirs []string, completions string, programs []Completion, oku string) (string, error) {
 	shell = canonical(shell)
 
 	code, err := promptHook(shell)
@@ -160,24 +168,20 @@ func Hook(shell string, dirs []string, completions, oku string) (string, error) 
 		return "", err
 	}
 
-	return pathSetup(shell, dirs) + completionSetup(shell, completions, oku) + code, nil
+	return pathSetup(shell, dirs) + completionSetup(shell, completions, programs, oku) + code, nil
 }
 
-// completionSetup loads the completions that packages put under dir, and the
-// ones oku prints for itself. Each shell finds them its own way: bash sources
-// every file now, zsh autoloads the files in dir once compinit has run, fish
-// reads dir on demand, and PowerShell dot-sources every script now.
-func completionSetup(shell, dir, oku string) string {
+// completionSetup sets up the completions that packages put under dir, and
+// loads the ones oku prints for itself. No shell runs a package's file before
+// the user completes its program: zsh autoloads the files in dir once compinit
+// has run, and fish reads dir on demand. bash and PowerShell can do neither, so
+// the hook registers a function for each of programs.
+func completionSetup(shell, dir string, programs []Completion, oku string) string {
 	quote := quoter(shell)
 
 	switch shell {
 	case "bash":
-		return fmt.Sprintf(`if [ -d %[1]s ]; then
-  for _oku_file in %[1]s/*; do [ -r "$_oku_file" ] && . "$_oku_file"; done
-  unset _oku_file
-fi
-eval "$(%[2]s completion bash)"
-`, quote(dir+"/bash"), quote(oku))
+		return bashCompletions(programs) + fmt.Sprintf("eval \"$(%s completion bash)\"\n", quote(oku))
 	case "zsh":
 		// compinit reads fpath once, so _oku_complete registers the files by name
 		// after it has run, from the hook line or from the first prompt, whichever
@@ -201,16 +205,97 @@ end
 %[2]s completion fish | source
 `, quote(dir+"/fish"), quote(oku))
 	case "pwsh":
-		// A foreach statement runs in the hook's scope, where a pipeline would
-		// give each script a scope of its own.
-		return fmt.Sprintf(`if (Test-Path -LiteralPath %[1]s) {
-  foreach ($okuFile in Get-ChildItem -LiteralPath %[1]s -Filter *.ps1) { . $okuFile.FullName }
-}
-& %[2]s completion powershell | Out-String | Invoke-Expression
-`, quote(dir+"/pwsh"), quote(oku))
+		return pwshCompletions(programs) +
+			fmt.Sprintf("& %s completion powershell | Out-String | Invoke-Expression\n", quote(oku))
 	}
 
 	return ""
+}
+
+// bashCompletions registers _oku_complete for programs. It sources the files of
+// the program, which register their own function. bash 4 then completes again
+// with that one when _oku_complete returns 124. The bash 3.2 of macOS does not,
+// so _oku_complete calls the function itself.
+func bashCompletions(programs []Completion) string {
+	if len(programs) == 0 {
+		return ""
+	}
+
+	quote := quoter("bash")
+
+	var cases, names strings.Builder
+
+	for _, c := range programs {
+		fmt.Fprintf(&cases, "    %s) _oku_files=(", quote(c.Program))
+
+		for _, file := range c.Files {
+			cases.WriteString(quote(file) + " ")
+		}
+
+		cases.WriteString(") ;;\n")
+		names.WriteString(" " + quote(c.Program))
+	}
+
+	return `_oku_complete() {
+  local _oku_name="${1##*/}" _oku_files=() _oku_file _oku_spec
+  case "$_oku_name" in
+` + cases.String() + `  esac
+  complete -r "$_oku_name" 2>/dev/null
+  for _oku_file in "${_oku_files[@]}"; do [ -r "$_oku_file" ] && . "$_oku_file"; done
+  [ "${BASH_VERSINFO[0]}" -ge 4 ] && return 124
+  _oku_spec=" $(complete -p "$_oku_name" 2>/dev/null)"
+  case "$_oku_spec" in
+    *" -F "*) _oku_spec="${_oku_spec#* -F }"; "${_oku_spec%% *}" "$@" ;;
+  esac
+}
+complete -o bashdefault -o default -F _oku_complete` + names.String() + "\n"
+}
+
+// pwshCompletions registers a completer for programs that dot-sources the files
+// of the program, which register their own, and completes again. The functions of
+// a file are gone when the completer returns, so it registers itself again. When
+// a file registers no completer, PowerShell calls this one again, and
+// _oku_completing stops the loop.
+func pwshCompletions(programs []Completion) string {
+	if len(programs) == 0 {
+		return ""
+	}
+
+	quote := quoter("pwsh")
+
+	var b strings.Builder
+
+	b.WriteString(`function global:_oku_complete {
+  param($okuName, $okuFiles, $okuAst, $okuAt)
+  if ($global:_oku_completing) { return }
+  $global:_oku_completing = $true
+  try {
+    foreach ($okuFile in $okuFiles) { if (Test-Path -LiteralPath $okuFile) { . $okuFile } }
+    (TabExpansion2 -inputScript $okuAst.Extent.StartScriptPosition.GetFullScript() -cursorColumn $okuAt).CompletionMatches
+  } finally {
+    $global:_oku_completing = $false
+    _oku_register $okuName $okuFiles
+  }
+}
+function global:_oku_register {
+  param($okuName, $okuFiles)
+  Register-ArgumentCompleter -Native -CommandName $okuName -ScriptBlock {
+    param($okuWord, $okuAst, $okuAt)
+    _oku_complete $okuName $okuFiles $okuAst $okuAt
+  }.GetNewClosure()
+}
+`)
+
+	for _, c := range programs {
+		files := make([]string, len(c.Files))
+		for i, file := range c.Files {
+			files[i] = quote(file)
+		}
+
+		fmt.Fprintf(&b, "_oku_register %s @(%s)\n", quote(c.Program), strings.Join(files, ", "))
+	}
+
+	return b.String()
 }
 
 // pathSetup removes each of dirs from PATH and puts it in front. A login shell
