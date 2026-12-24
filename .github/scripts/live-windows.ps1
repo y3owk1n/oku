@@ -1079,6 +1079,23 @@ Oku add npm:prettier
 $prettier = & "$bin\prettier.exe" --version
 Check 'an npm package runs through the configured node' { $prettier -match '^\d+\.\d+' }
 
+# The store holds only a spec file for that program, so shell and run make its
+# shim and delete it when they end.
+$shellSays = (& $oku shell npm:prettier -- prettier --version) -join ' '
+Check 'B628: shell runs a program that starts through another one' { $shellSays -eq $prettier }
+$runSays = (& $oku run npm:prettier -- --version) -join ' '
+Check 'B628: run starts a program that starts through another one' { $runSays -eq $prettier }
+& $oku shell npm:prettier -- prettier nothing.js 2>&1 | Out-Null
+Check 'B628: shell passes the exit code of that program through' { $LASTEXITCODE -eq 2 }
+$shellBefore = $env:SHELL
+$env:SHELL = $null
+$typed = ('"typed " + (prettier --version)' | & $oku shell npm:prettier 2>&1) -join "`n"
+$env:SHELL = $shellBefore
+Check 'B629: a bare shell opens PowerShell when SHELL is not set' { $typed -match "typed $([regex]::Escape($prettier))" }
+Check 'B628: shell and run leave no shims behind' {
+    -not (Get-ChildItem ([IO.Path]::GetTempPath()) -Filter 'oku-shell-*')
+}
+
 # An npm package that lists dependencies. npm installs them with the build, and
 # on Windows it runs as npm's own script beside the node.exe of the node package.
 Oku add --yes npm:cowsay

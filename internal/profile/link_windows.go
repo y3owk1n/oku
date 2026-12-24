@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -54,7 +55,39 @@ func (p *Profile) point(gen string) error {
 // linkEntry creates dest in a generation for the store file target. A
 // program becomes a shim, which also puts the bin directories of the package's
 // deps on PATH so that Windows finds their DLLs. Any other file is a hard link.
+//
+// dest is <data>/oku/profiles/<profile>/trees/<key>/bin/<name>.exe, and the
+// shims of every profile share <data>/oku/shims.
 func linkEntry(target, dest string, pkg Package) error {
+	return linkFile(target, dest, filepath.Join(filepath.Dir(dest), "..", "..", "..", "..", "..", "shims"), pkg)
+}
+
+// SessionBin returns the directory that an oku shell or run puts on PATH for
+// pkg. The store holds only a spec file for a wrapper, so SessionBin fills dir
+// with the shims that a profile would hold. shims is <data>/oku/shims.
+func SessionBin(pkg Package, dir, shims string) (string, error) {
+	bin := filepath.Join(pkg.StorePath, "bin")
+
+	entries, err := os.ReadDir(bin)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+
+		if err := linkFile(filepath.Join(bin, entry.Name()), filepath.Join(dir, entry.Name()), shims, pkg); err != nil {
+			return "", err
+		}
+	}
+
+	return dir, nil
+}
+
+// linkFile is linkEntry with the directory of the shared shims.
+func linkFile(target, dest, shims string, pkg Package) error {
 	// A wrapper is a shim spec that the store wrote. Its shim goes beside a copy
 	// of the spec that also names the dep directories.
 	wrapper := strings.EqualFold(filepath.Ext(target), shim.Ext)
@@ -73,11 +106,7 @@ func linkEntry(target, dest string, pkg Package) error {
 		return nil
 	}
 
-	// dest is <data>/oku/profiles/<profile>/trees/<key>/bin/<name>.exe, and the
-	// shims of every profile share <data>/oku/shims.
-	source, err := shimSource(
-		filepath.Join(filepath.Dir(dest), "..", "..", "..", "..", "..", "shims"),
-	)
+	source, err := shimSource(shims)
 	if err != nil {
 		return err
 	}

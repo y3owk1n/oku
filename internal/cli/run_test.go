@@ -364,3 +364,19 @@ func TestB397RunAndShellTakeTheFlagsThatSteerInference(t *testing.T) {
 		t.Fatalf("want --asset to refuse two refs, got %v", err)
 	}
 }
+
+func TestB629ABareShellStartsTheUsersShellOrSh(t *testing.T) {
+	m := newMachine(t)
+	ref := m.manifest(t, "tool", map[string]string{"tool": "#!/bin/sh\necho from tool\n"}, `bin = ["tool"]`)
+
+	own := filepath.Join(t.TempDir(), "own")
+	must(t, os.WriteFile(own, []byte("#!/bin/sh\necho own shell\ntool\n"), 0o755))
+
+	for shell, want := range map[string]string{own: "own shell\nfrom tool", "": "from tool"} {
+		t.Setenv("SHELL", shell)
+
+		if out, err := m.run(t, "tool\n", "shell", ref); err != nil || !strings.Contains(out, want) {
+			t.Fatalf("shell with SHELL=%q should print %q: %v\n%s", shell, want, err, out)
+		}
+	}
+}
