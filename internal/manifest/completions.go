@@ -3,6 +3,7 @@ package manifest
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -89,7 +90,8 @@ func parseCompletions(raw any, bins []string) (Completions, error) {
 			return c, errors.New("completions: pwsh and powershell name the same shell, so keep one")
 		}
 
-		for key, value := range v {
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			value := v[key]
 			text, ok := value.(string)
 			if !ok {
 				return c, fmt.Errorf("completions.%s: want a string", key)

@@ -28,7 +28,7 @@ func (m *Manifest) validate() error {
 
 	errs = append(errs, m.checkServices()...)
 
-	for name := range m.Env {
+	for _, name := range slices.Sorted(maps.Keys(m.Env)) {
 		if !envNameRe.MatchString(name) || ReservedEnv(name) {
 			errs = append(errs, fmt.Errorf(
 				"env.%s: a package may not set this variable, because it changes how other programs load or run",

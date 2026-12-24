@@ -3,6 +3,8 @@ package manifest
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/y3owk1n/oku/internal/platform"
@@ -232,7 +234,7 @@ func ParseDep(value any) (Dep, error) {
 		d.Ref, _ = v["ref"].(string)
 		d.Version, _ = v["version"].(string)
 
-		for key := range v {
+		for _, key := range slices.Sorted(maps.Keys(v)) {
 			if key != "ref" && key != "version" && key != "when" {
 				return Dep{}, fmt.Errorf("unknown key %q, use ref, version and when", key)
 			}

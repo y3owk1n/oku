@@ -222,7 +222,8 @@ func Parse(data []byte, origin string) (*List, error) {
 		l.Include = append(l.Include, include)
 	}
 
-	for name, value := range raw.Runtimes {
+	for _, name := range slices.Sorted(maps.Keys(raw.Runtimes)) {
+		value := raw.Runtimes[name]
 		d, err := manifest.ParseDep(value)
 		if err != nil {
 			return nil, fmt.Errorf("%s: runtimes.%s: %w", origin, name, err)
@@ -244,7 +245,8 @@ func Parse(data []byte, origin string) (*List, error) {
 		return nil, fmt.Errorf("%s: %w", origin, err)
 	}
 
-	for name, value := range raw.Secrets {
+	for _, name := range slices.Sorted(maps.Keys(raw.Secrets)) {
+		value := raw.Secrets[name]
 		table, _ := value.(map[string]any)
 
 		var secret Secret
@@ -267,7 +269,8 @@ func Parse(data []byte, origin string) (*List, error) {
 		l.Secrets[name] = secret
 	}
 
-	for name, value := range raw.Host {
+	for _, name := range slices.Sorted(maps.Keys(raw.Host)) {
+		value := raw.Host[name]
 		r, err := host.Parse(name, value, platform.ParseListWhen)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", origin, err)
@@ -280,7 +283,8 @@ func Parse(data []byte, origin string) (*List, error) {
 		l.Host[name] = r
 	}
 
-	for name, value := range raw.Packages {
+	for _, name := range slices.Sorted(maps.Keys(raw.Packages)) {
+		value := raw.Packages[name]
 		entry, err := toEntry(value)
 		if err != nil {
 			return nil, fmt.Errorf("%s: packages.%s: %w", origin, name, err)
@@ -400,7 +404,7 @@ const (
 // unknown_release_age and unverified.
 func (l *List) readLock(table map[string]any) error {
 	keys := []string{"platforms", "min_release_age", "unknown_release_age", "unverified"}
-	for key := range table {
+	for _, key := range slices.Sorted(maps.Keys(table)) {
 		if !slices.Contains(keys, key) {
 			return fmt.Errorf(
 				"lock.%s is not a key of [lock], use platforms, min_release_age, unknown_release_age or unverified",
@@ -456,7 +460,8 @@ func (l *List) readLock(table map[string]any) error {
 func toSettings(backend string, domains map[string]any) ([]Setting, error) {
 	var out []Setting
 
-	for domain, value := range domains {
+	for _, domain := range slices.Sorted(maps.Keys(domains)) {
+		value := domains[domain]
 		keys, ok := value.(map[string]any)
 		if !ok {
 			return nil, fmt.Errorf("%s.%q must be a table of keys", backend, domain)
@@ -491,7 +496,8 @@ func toSettings(backend string, domains map[string]any) ([]Setting, error) {
 
 // flattenVars adds the strings of table to vars, with prefix before each name.
 func flattenVars(vars map[string]string, prefix string, table map[string]any) error {
-	for key, value := range table {
+	for _, key := range slices.Sorted(maps.Keys(table)) {
+		value := table[key]
 		switch v := value.(type) {
 		case string:
 			vars[prefix+key] = v
@@ -516,7 +522,8 @@ func toFile(value any) (File, error) {
 
 	var f File
 
-	for key, v := range table {
+	for _, key := range slices.Sorted(maps.Keys(table)) {
+		v := table[key]
 		text, isText := v.(string)
 
 		switch key {
@@ -547,7 +554,8 @@ func toFile(value any) (File, error) {
 				return f, errors.New("vars wants a table of strings")
 			}
 
-			for name, value := range table {
+			for _, name := range slices.Sorted(maps.Keys(table)) {
+				value := table[name]
 				text, isText := value.(string)
 				if !isText {
 					return f, fmt.Errorf("vars.%s must be a string", name)
@@ -946,7 +954,7 @@ func ReadOverlay(path string) (*List, error) {
 		return nil, fmt.Errorf("parse %s: %s%w", path, position(err), err)
 	}
 
-	for key := range raw {
+	for _, key := range slices.Sorted(maps.Keys(raw)) {
 		if key != "env" {
 			return nil, fmt.Errorf("%s holds %s, and a list over oku.toml holds [env] alone", path, key)
 		}
@@ -964,7 +972,7 @@ func parseInclude(item any) (Include, error) {
 	table, _ := item.(map[string]any)
 	ref, _ := table["ref"].(string)
 
-	for key := range table {
+	for _, key := range slices.Sorted(maps.Keys(table)) {
 		if key != "ref" && key != "when" {
 			return Include{}, fmt.Errorf("%s is not a key of an include, use ref and when", key)
 		}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/url"
 	"os"
 	"regexp"
@@ -134,16 +135,20 @@ func Read(path string) (*Config, error) {
 		c.Sources = map[string]string{}
 	}
 
-	for host, kind := range c.Forge.Hosts {
+	for _, host := range slices.Sorted(maps.Keys(c.Forge.Hosts)) {
+		kind := c.Forge.Hosts[host]
 		if kind != "github" && kind != "gitea" && kind != "gitlab" {
 			return nil, fmt.Errorf("%s: forge.hosts.%q must be \"github\", \"gitea\" or \"gitlab\"", path, host)
 		}
 	}
 
-	for key, patterns := range map[string][]string{"allow": c.Network.Allow, "private": c.Network.Private} {
-		for _, pattern := range patterns {
+	for _, network := range []struct {
+		key      string
+		patterns []string
+	}{{"allow", c.Network.Allow}, {"private", c.Network.Private}} {
+		for _, pattern := range network.patterns {
 			if err := netpolicy.ValidPattern(pattern); err != nil {
-				return nil, fmt.Errorf("%s: network.%s: %w", path, key, err)
+				return nil, fmt.Errorf("%s: network.%s: %w", path, network.key, err)
 			}
 		}
 	}

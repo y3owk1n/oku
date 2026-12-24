@@ -56,7 +56,8 @@ func Parse(name string, value any, parseWhen func(any) (platform.When, error)) (
 
 	r := Requirement{Name: name}
 
-	for key, v := range table {
+	for _, key := range slices.Sorted(maps.Keys(table)) {
+		v := table[key]
 		if key == "when" {
 			w, err := parseWhen(v)
 			if err != nil {

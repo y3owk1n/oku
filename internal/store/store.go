@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"path"
@@ -774,19 +775,21 @@ func linkOutputs(tmp, final string, a manifest.Artifact, goos string) error {
 		return err
 	}
 
-	for shell, entry := range completions {
+	for _, shell := range slices.Sorted(maps.Keys(completions)) {
+		entry := completions[shell]
 		if err := link(tmp, entry, completionDest(shell, entry)); err != nil {
 			return fmt.Errorf("completions.%s %q: %w", shell, entry, err)
 		}
 	}
 
 	// A build that depends on this package looks in these three directories.
-	for dir, entries := range map[string][]string{
-		"lib": a.Lib, "include": a.Include, "share": a.Share,
-	} {
-		for _, entry := range entries {
-			if err := linkAny(tmp, entry, path.Join(dir, path.Base(entry))); err != nil {
-				return fmt.Errorf("%s %q: %w", dir, entry, err)
+	for _, out := range []struct {
+		dir     string
+		entries []string
+	}{{"lib", a.Lib}, {"include", a.Include}, {"share", a.Share}} {
+		for _, entry := range out.entries {
+			if err := linkAny(tmp, entry, path.Join(out.dir, path.Base(entry))); err != nil {
+				return fmt.Errorf("%s %q: %w", out.dir, entry, err)
 			}
 		}
 	}

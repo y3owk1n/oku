@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -248,7 +249,7 @@ func parseWhen(value any, hosts bool) (When, error) {
 
 		var sel Selector
 
-		for key, field := range table {
+		for _, key := range slices.Sorted(maps.Keys(table)) {
 			target, known := map[string]*string{
 				"os": &sel.OS, "arch": &sel.Arch, "libc": &sel.Libc, "host": &sel.Host,
 			}[key]
@@ -262,7 +263,7 @@ func parseWhen(value any, hosts bool) (When, error) {
 				return nil, fmt.Errorf("when.%s is not a selector key, use os, arch or libc", key)
 			}
 
-			value, ok := field.(string)
+			value, ok := table[key].(string)
 			if !ok {
 				return nil, fmt.Errorf("when.%s is a string", key)
 			}
