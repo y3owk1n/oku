@@ -235,6 +235,14 @@ generations older than an age, and keeps the one that was active then. D100
 removes the profile of a project that is gone. Plain `gc` still deletes no
 generation.
 
+Revisited 2026-12-24. `[gc]` in `config.toml` is a third way to ask, with
+`keep` and `older_than`. On one machine, 82 of 97 GiB belonged only to old
+generations. oku has no default for either key, so a plain `gc` without `[gc]`
+still deletes no generation. The keys are in `config.toml` and not in `oku.toml`,
+since gc covers every profile of the machine, and the list of a project must not
+delete the generations of another. A flag replaces both keys, so `--keep 2`
+keeps two generations whatever the file says.
+
 ## D24. Versions are ordered by their numbers, and the tag is kept
 
 Discovered tags become versions by cutting `strip_prefix`. A tag that then

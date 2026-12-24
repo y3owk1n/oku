@@ -690,8 +690,8 @@ order step in `prd/product.md`.
   `oku.lock` with it, so a following `sync` changes nothing, and it never
   edits `oku.toml`.
 - B23 [3] `oku gc` deletes store paths referenced by no generation of any
-  profile, and nothing else. `--keep N` first deletes all but the newest N
-  generations and the active one. `--dry-run` deletes nothing.
+  profile, and what B378 and B604 name. `--keep N` first deletes all but the
+  newest N generations and the active one. `--dry-run` deletes nothing.
 - B546 [3] An empty generation state file, which only a crash leaves, stops
   `gc` and `generations` with its path, and gc deletes nothing. With the file
   deleted, `sync` builds a new generation from the list.
@@ -737,6 +737,13 @@ order step in `prd/product.md`.
   active one. It takes hours (`h`), days (`d`) or weeks (`w`) and refuses
   anything else, and an age longer than about 292 years.
   With `--keep N`, a generation stays when either flag keeps it.
+- B604 [3] `[gc]` in `config.toml` sets `keep` and `older_than` for each
+  `oku gc` that has neither `--keep` nor `--older-than`. With one of those
+  flags, oku ignores `[gc]`. gc names `[gc]` before it deletes a generation
+  because of it. `[gc]` does not change how long `--cache` keeps a file. A value
+  oku cannot read is an error that names the file and the key, and deletes
+  nothing. Without `[gc]`, `oku gc` deletes no generation, and `oku du` names
+  `oku gc --older-than 30d` when only old generations hold a store path.
 - B348 [3] `oku gc --cache` also deletes each download in the cache that no
   kept store path was made from, and the index of downloads by url. It skips a
   file less than a day old. `oku gc` without `--cache` leaves the cache alone.
@@ -753,14 +760,15 @@ order step in `prd/product.md`.
   how long a download stays. Without it an answer stays for 30 days.
 - B402 [3] `oku gc --cache-older-than AGE` sets how long a download and an API
   answer stay, turns on `--cache`, and oku uses it instead of `--older-than`
-  for the cache. It deletes no generation, so every generation stays.
+  for the cache. It deletes no generation by itself.
 - B347 [3] When `gc --keep` deletes generations and no store path becomes
   unused, it ends with `every store path is still in use`, never with
   `nothing to delete`.
 - B344 [3] `oku du` gives the size of the store, the profiles, the cache, the
   apps and fonts oku placed, and the rest of its data, and a total that is
   their sum. A file with several hard links counts once. What it says `oku gc`
-  frees is what a following `oku gc` frees. It changes nothing.
+  frees is what a following `oku gc` frees, with the projects that are gone and
+  the generations that `[gc]` deletes. It changes nothing.
 - B345 [3] `oku du --packages` lists every store path with the profiles that
   hold it, and marks one that only old generations hold and one that no
   generation holds.
