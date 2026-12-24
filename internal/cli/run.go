@@ -77,33 +77,41 @@ func runApp(
 	}
 	defer held.done()
 
-	program, err := starts(held.pkgs[0].Profile, ref, app)
+	program, err := starts(held.pkgs[0].Profile, held.bins[0], ref, app)
 	if err != nil {
 		return err
 	}
 
-	// The store reaches an app and a program through a link, or on Windows
-	// through a copy with a spec beside it that names the file. macOS cannot
-	// issue a sandbox extension for a bundle behind a link, and a program that
-	// loads a file next to its own finds nothing there, so run starts the file
-	// itself.
-	program, err = runs(program)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", program, err)
+	// The store reaches an app and a program through a link. macOS cannot issue
+	// a sandbox extension for a bundle behind a link, and a program that loads a
+	// file next to its own finds nothing there, so run starts the file itself. On
+	// Windows the shim does that, with the arguments of a wrapper.
+	if filepath.Dir(program) != held.bins[0] || !shim.Has(program) {
+		file, err := runs(program)
+		if err != nil {
+			return fmt.Errorf("read %s: %w", program, err)
+		}
+
+		program = file
 	}
 
 	return runCommand(cmd, append([]string{program}, args...), held.path, held.environ)
 }
 
 // starts returns the file in the store that "oku run" starts: the app that want
-// names, the package's one app, or its one program.
-func starts(pkg profile.Package, ref, want string) (string, error) {
+// names, the package's one app, or its one program. bin is the directory of the
+// package's programs.
+func starts(pkg profile.Package, bin, ref, want string) (string, error) {
 	apps, err := store.Apps(pkg.StorePath)
 	if err != nil {
 		return "", err
 	}
 
 	inside := func(exec string) string {
+		if name, ok := strings.CutPrefix(exec, "bin/"); ok {
+			return filepath.Join(bin, filepath.FromSlash(name))
+		}
+
 		return filepath.Join(pkg.StorePath, filepath.FromSlash(exec))
 	}
 
@@ -134,7 +142,7 @@ func starts(pkg profile.Package, ref, want string) (string, error) {
 		)
 	}
 
-	programs, err := storePrograms(pkg.StorePath)
+	programs, err := programsIn(bin)
 	if err != nil {
 		return "", err
 	}
@@ -143,7 +151,7 @@ func starts(pkg profile.Package, ref, want string) (string, error) {
 	case 0:
 		return "", fmt.Errorf("%s ships no app and no program to run", pkg.Name)
 	case 1:
-		return filepath.Join(pkg.StorePath, "bin", programs[0]), nil
+		return filepath.Join(bin, programs[0]), nil
 	}
 
 	for i, name := range programs {
@@ -162,10 +170,10 @@ func appName(name string) string {
 	return strings.ToLower(strings.TrimSuffix(name, ".app"))
 }
 
-// storePrograms lists the programs in the package's bin directory. The spec
+// programsIn lists the programs in the bin directory of a package. The spec
 // file beside a program on Windows is not a program.
-func storePrograms(storePath string) ([]string, error) {
-	entries, err := os.ReadDir(filepath.Join(storePath, "bin"))
+func programsIn(bin string) ([]string, error) {
+	entries, err := os.ReadDir(bin)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}

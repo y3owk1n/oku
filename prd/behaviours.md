@@ -1758,6 +1758,12 @@ order step in `prd/product.md`.
 
 - B90 [11] `oku shell <ref>...` opens a shell with those packages on PATH and
   leaves `oku.toml`, the lock and every profile unchanged.
+- B628 [11] On Windows `oku shell` and `oku run` start a program that runs
+  through another one, such as a program of an `npm:` package. They make its
+  shim in a temporary directory and delete it when they end.
+- B629 [11] A bare `oku shell` starts `$SHELL`. When that is not set it starts
+  PowerShell on Windows, PowerShell 7 before Windows PowerShell, and `/bin/sh`
+  elsewhere.
 - B388 [11] `oku run <ref>` puts the package in the store, starts its app and
   exits with the app's code. It leaves `oku.toml`, the lock and every profile
   unchanged, and places no launcher, no copy of an app and no font.

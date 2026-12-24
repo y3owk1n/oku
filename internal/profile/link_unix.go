@@ -53,3 +53,9 @@ func linkVersion() string {
 func linkEntry(target, dest string, _ Package) error {
 	return os.Symlink(target, dest)
 }
+
+// SessionBin returns the directory that an oku shell or run puts on PATH for
+// pkg, which is the bin in the store. Only Windows uses dir and shims.
+func SessionBin(pkg Package, _, _ string) (string, error) {
+	return filepath.Join(pkg.StorePath, "bin"), nil
+}

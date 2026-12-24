@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/y3owk1n/oku/internal/install"
 	"github.com/y3owk1n/oku/internal/list"
+	"github.com/y3owk1n/oku/internal/profile"
+	"github.com/y3owk1n/oku/internal/tempdir"
 )
 
 // ExitError holds the exit code of the program that "oku shell", "oku run" or
@@ -31,7 +34,8 @@ func newShellCmd(opts Options) *cobra.Command {
 		Long: `Open a shell with packages on PATH, and install nothing.
 
 oku puts the packages in the store and starts $SHELL with their programs first
-on PATH and their [env] set. It changes no oku.toml, no oku.lock and no
+on PATH and their [env] set. When $SHELL is not set, it starts PowerShell on
+Windows and /bin/sh elsewhere. It changes no oku.toml, no oku.lock and no
 profile. Leave the shell with "exit". "oku gc" deletes the packages later.
 
 After "--", oku runs that command in place of a shell and exits with its code.`,
@@ -74,12 +78,7 @@ func runShell(
 		"OKU_SHELL="+strings.Join(refs, " "), shellPathVar+"="+strings.Join(held.bins, string(os.PathListSeparator)))
 
 	if len(command) == 0 {
-		shell := os.Getenv("SHELL")
-		if shell == "" {
-			shell = "/bin/sh"
-		}
-
-		command = []string{shell}
+		command = []string{shellFor(held.path)}
 
 		printf(
 			cmd.ErrOrStderr(),
@@ -89,6 +88,24 @@ func runShell(
 	}
 
 	return runCommand(cmd, command, held.path, environ)
+}
+
+// shellFor returns the shell that a bare "oku shell" starts.
+func shellFor(path string) string {
+	if shell := os.Getenv("SHELL"); shell != "" {
+		return shell
+	}
+
+	if runtime.GOOS != "windows" {
+		return "/bin/sh"
+	}
+
+	// Every Windows has powershell, and PowerShell 7 is a separate install.
+	if pwsh := lookPath("pwsh", path); pwsh != "pwsh" {
+		return pwsh
+	}
+
+	return "powershell"
 }
 
 // pickFlags choose what a "shell" or a "run" installs: the asset and the
@@ -114,9 +131,10 @@ func (f *pickFlags) register(cmd *cobra.Command) {
 type opened struct {
 	pkgs []install.Result
 	// done deletes the record that keeps gc from deleting the packages while
-	// the program runs.
+	// the program runs, and the shims that Windows needs for them.
 	done func()
-	// bins are the bin directories of pkgs.
+	// bins are the bin directories of pkgs, or on Windows the ones that hold
+	// their shims.
 	bins []string
 	// path is PATH with the packages' bin directories first, and environ holds
 	// it together with the packages' [env].
@@ -153,7 +171,22 @@ func openRefs(
 
 	held := opened{environ: os.Environ()}
 
-	var bins, paths []string
+	var (
+		bins, paths []string
+		shims       string
+	)
+
+	if runtime.GOOS == "windows" {
+		if shims, err = tempdir.Dir("shell"); err != nil {
+			return opened{}, err
+		}
+
+		defer func() {
+			if held.done == nil {
+				os.RemoveAll(shims)
+			}
+		}()
+	}
 
 	own, err := list.Read(e.ListPath())
 	if err != nil {
@@ -213,7 +246,21 @@ func openRefs(
 		reportCache(cmd.ErrOrStderr(), got)
 
 		held.pkgs = append(held.pkgs, got)
-		bins = append(bins, filepath.Join(got.Profile.StorePath, "bin"))
+
+		var dir string
+
+		if shims != "" {
+			if dir, err = os.MkdirTemp(shims, ""); err != nil {
+				return opened{}, err
+			}
+		}
+
+		bin, err := profile.SessionBin(got.Profile, dir, filepath.Join(e.data, "shims"))
+		if err != nil {
+			return opened{}, err
+		}
+
+		bins = append(bins, bin)
 		paths = append(paths, got.Closure...)
 
 		for name, value := range got.Profile.Env {
@@ -222,8 +269,17 @@ func openRefs(
 	}
 
 	// gc waits for the lock, so it finds the record before it looks at the store.
-	if held.done, err = e.holdSession(paths); err != nil {
+	done, err := e.holdSession(paths)
+	if err != nil {
 		return opened{}, err
+	}
+
+	held.done = func() {
+		done()
+
+		if shims != "" {
+			os.RemoveAll(shims)
+		}
 	}
 
 	release()

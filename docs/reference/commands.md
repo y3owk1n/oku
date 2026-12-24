@@ -447,7 +447,8 @@ oku shell <ref>... [-- command [args...]]
 ```
 
 Puts packages in the store and starts `$SHELL` with their programs first on
-`PATH` and their `[env]` set. It changes no `oku.toml`, no `oku.lock` and no
+`PATH` and their `[env]` set. When `$SHELL` is not set, oku starts PowerShell on
+Windows and `/bin/sh` elsewhere. It changes no `oku.toml`, no `oku.lock` and no
 profile. For one program, or for an app, use [oku run](#oku-run).
 
 | Flag | Effect |
