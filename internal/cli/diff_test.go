@@ -51,7 +51,7 @@ func TestB577DiffComparesGenerationsAndLocks(t *testing.T) {
 	before := write("before.lock", `
 [[include]]
 ref = 'github:you/machines'
-commit = 'aaaaaaaaaaaaaaaa'
+commit = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 sha256 = 'x'
 
 [[package]]
@@ -91,7 +91,7 @@ version = '1.0.0'
 	after := write("after.lock", `
 [[include]]
 ref = 'github:you/machines'
-commit = 'bbbbbbbbbbbbbbbb'
+commit = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
 sha256 = 'y'
 
 [[package]]

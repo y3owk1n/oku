@@ -905,13 +905,16 @@ func WantedVersion(want string) string {
 // CheckVersion fails for a version that cannot be part of a file name. The
 // version is part of the package's directory name in the store and goes into
 // the comments of manifests oku writes, so it may hold no path separator, no
-// control character such as a newline, and at most 128 bytes.
+// control character such as a newline, and at most 128 bytes. It goes into URLs
+// too, where ".." names the folder above.
 func CheckVersion(v string) error {
 	switch {
 	case len(v) > 128:
 		return fmt.Errorf("the version %.40q... is longer than 128 bytes", v)
 	case strings.ContainsAny(v, `/\`):
 		return fmt.Errorf("the version %q holds a path separator", v)
+	case v != "" && strings.Trim(v, ".") == "":
+		return fmt.Errorf("the version %q names a folder", v)
 	case strings.ContainsFunc(v, unicode.IsControl):
 		return fmt.Errorf("the version %q holds a control character", v)
 	}

@@ -371,6 +371,23 @@ no such line, since oku reads nothing from the source before you trust it.
 `[network] allow` limits the hosts themselves, see
 [Where oku connects](#where-oku-connects).
 
+For a repo with no manifest, `oku.lock` holds the manifest that oku
+[inferred](#inferred-manifests). Someone could edit it in the project's lock, so
+oku checks it before it installs. oku asks about a manifest that downloads from
+anywhere but the source of its ref. It also asks about one that runs a command
+oku does not write when it infers. It asks even when you trust the source:
+
+```
+  the manifest that oku.lock holds for rectangle, which goes beyond cask:rectangle
+    rectangle downloads from github.com/rxhanson
+    rectangle downloads from rectangleapp.com
+```
+
+A `cask:`, `scoop:` or `winget:` package often downloads from a host that its
+ref does not name, so oku asks about it once. Your yes covers that exact
+manifest for that ref, and oku asks again when the manifest changes. A manifest
+that oku inferred on this machine needs no question.
+
 You trust a source without being asked when you:
 
 - type it, as in `oku add github:acme/tool`
@@ -800,3 +817,6 @@ mistake, not malware on your account.
   appeared while the step ran on Linux before 7.1. The sandbox blocks the ways
   that [The build sandbox](sandbox.md) lists, not every way.
 - A cache key you trusted that signs something malicious.
+- A commit in a project's `oku.lock` that exists only in a fork. GitHub serves
+  the commits of a fork under the original repo too. Such a pin can name a
+  manifest that the owner of the repo never published.

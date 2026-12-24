@@ -137,15 +137,13 @@ func (e env) loadList(
 		return merged{}, err
 	}
 
-	origins, err := e.untrusted()
+	found, err := e.untrusted()
 	if err != nil {
 		return merged{}, err
 	}
 
-	if origins != nil {
-		refused, err := e.refuseUntrusted(origins)
-
-		return merged{}, cmp.Or(err, error(refused))
+	if found != nil {
+		return merged{}, *found
 	}
 
 	m := &merger{

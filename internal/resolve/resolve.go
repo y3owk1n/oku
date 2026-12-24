@@ -674,8 +674,8 @@ func (r *Resolver) movingTag(ctx context.Context, v manifest.Version) (Release, 
 		return Release{}, explain(err, what, "the repository has no such tag")
 	}
 
-	if len(commit.SHA) < 7 {
-		return Release{}, fmt.Errorf("%s: the host named no commit for the tag", what)
+	if !forge.FullSHA(commit.SHA) {
+		return Release{}, fmt.Errorf("%s: the host named no full commit for the tag", what)
 	}
 
 	return Release{
@@ -780,7 +780,7 @@ func (r *Resolver) branchHead(ctx context.Context, v manifest.Version) (Release,
 
 // branchRelease names the release of the commit sha, made at date, on branch.
 func branchRelease(branch, sha string, date time.Time) (Release, error) {
-	if len(sha) < 7 || date.IsZero() {
+	if !forge.FullSHA(sha) || date.IsZero() {
 		return Release{}, fmt.Errorf("the newest commit of the branch %s is %q", branch, sha)
 	}
 
