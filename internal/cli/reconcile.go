@@ -612,6 +612,10 @@ func (r *syncRun) apply(staged int, lockData []byte, narrowed []*job, adopted *a
 				return err
 			}
 
+			if err := e.trustInferred(r.next); err != nil {
+				return err
+			}
+
 			if adopted != nil {
 				adopted.committed = true
 			}

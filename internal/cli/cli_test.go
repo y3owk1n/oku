@@ -2059,8 +2059,8 @@ func (ns *nightlyServer) manifest(t *testing.T, m machine) string {
 }
 
 const (
-	nightlyCommitA = "aaaaaaa1111111111111111111111111111111111"
-	nightlyCommitB = "bbbbbbb2222222222222222222222222222222222"
+	nightlyCommitA = "aaaaaaa111111111111111111111111111111111"
+	nightlyCommitB = "bbbbbbb222222222222222222222222222222222"
 )
 
 func TestB106AMovingTagInstallsUpdatesAndRollsBack(t *testing.T) {

@@ -11,9 +11,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/y3owk1n/oku/internal/forge"
 	"github.com/y3owk1n/oku/internal/list"
 	"github.com/y3owk1n/oku/internal/manifest"
 	"github.com/y3owk1n/oku/internal/ref"
@@ -275,31 +277,59 @@ func Parse(data []byte, origin string) (*Lock, error) {
 		return nil, fmt.Errorf("parse %s: %w", origin, err)
 	}
 
-	if err := checkVersions(l.Packages); err != nil {
+	for _, include := range l.Includes {
+		if err := checkCommit(include.Commit); err != nil {
+			return nil, fmt.Errorf("parse %s: include %s: %w", origin, include.Ref, err)
+		}
+	}
+
+	if err := checkPins(l.Packages); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", origin, err)
 	}
 
 	return &l, nil
 }
 
-// checkVersions fails for a version that could not name a store directory. A
-// lock comes from a repo, and its versions go into paths.
-func checkVersions(pkgs []Package) error {
+// checkPins fails for a version that could not name a store directory, and for
+// a tag or a commit that could move a URL to another repo. A lock comes from a
+// repo, and its pins go into paths and URLs.
+func checkPins(pkgs []Package) error {
 	for _, p := range pkgs {
-		if err := manifest.CheckVersion(p.Version); err != nil {
+		if err := cmp.Or(
+			manifest.CheckVersion(p.Version), checkTag(p.Tag), checkCommit(p.Commit), checkCommit(p.TagCommit),
+		); err != nil {
 			return fmt.Errorf("%s: %w", p.Name, err)
 		}
 
 		for _, key := range slices.Sorted(maps.Keys(p.Platforms)) {
 			at := p.Platforms[key]
-			if err := manifest.CheckVersion(at.Version); err != nil {
+			if err := cmp.Or(manifest.CheckVersion(at.Version), checkTag(at.Tag)); err != nil {
 				return fmt.Errorf("%s on %s: %w", p.Name, key, err)
 			}
 		}
 
-		if err := checkVersions(p.Deps); err != nil {
+		if err := checkPins(p.Deps); err != nil {
 			return err
 		}
+	}
+
+	return nil
+}
+
+// checkTag fails for a tag that a URL could read as another folder, with "..",
+// its encoded form or a backslash.
+func checkTag(tag string) error {
+	plain := strings.ReplaceAll(strings.ToLower(tag), "%2e", ".")
+	if strings.Contains(plain, "..") || strings.Contains(tag, "\\") || strings.ContainsFunc(tag, unicode.IsControl) {
+		return fmt.Errorf("the tag %q is not a git tag", tag)
+	}
+
+	return nil
+}
+
+func checkCommit(commit string) error {
+	if commit != "" && !forge.FullSHA(commit) {
+		return fmt.Errorf("the commit %q is not a full commit hash", commit)
 	}
 
 	return nil

@@ -27,6 +27,18 @@ type untrustedError struct {
 	// downloads names, for a package of the lock, where its downloads come from
 	// when that is not its source.
 	downloads map[string][]string
+	// texts are the manifests in the lock that do not come from their refs.
+	texts []lockedText
+}
+
+// keys returns what to record once the user trusts everything in u.
+func (u untrustedError) keys() []string {
+	keys := slices.Sorted(maps.Keys(u.origins))
+	for _, text := range u.texts {
+		keys = append(keys, text.key)
+	}
+
+	return keys
 }
 
 func (u untrustedError) Error() string {
@@ -51,15 +63,25 @@ func (u untrustedError) list() string {
 		}
 	}
 
+	for _, text := range u.texts {
+		fmt.Fprintf(&b, "  the manifest that oku.lock holds for %s, which goes beyond %s\n",
+			printable(text.name), printable(text.ref))
+
+		for _, why := range text.why {
+			fmt.Fprintf(&b, "    %s %s\n", printable(text.name), why)
+		}
+	}
+
 	return b.String()
 }
 
-// untrusted returns the origins that the project's own oku.toml names in its
-// packages, includes and runtimes and that the user has not trusted, each with
-// the entries that name it. The global list is the user's own, and what a
-// trusted ref names in turn, such as a dep or an include of an include, is
-// trusted with it.
-func (e env) untrusted() (map[string][]string, error) {
+// untrusted returns what the project installs from and the user has not
+// trusted, or nil. It holds the origins that the project's own oku.toml names
+// in its packages, includes and runtimes, each with the entries that name it.
+// It also holds the manifests in oku.lock that do not come from their refs. The
+// global list is the user's own. What a trusted ref names in turn, such as a
+// dep or an include of an include, is trusted with it.
+func (e env) untrusted() (*untrustedError, error) {
 	if e.Project == "" {
 		return nil, nil
 	}
@@ -69,21 +91,22 @@ func (e env) untrusted() (map[string][]string, error) {
 		return nil, err
 	}
 
-	config, err := source.Read(e.ConfigPath())
+	locked, err := lock.Read(e.LockPath())
 	if err != nil {
 		return nil, err
 	}
 
-	sources, err := trust.ReadSources(e.data)
+	trusted, err := e.trusted()
 	if err != nil {
 		return nil, err
 	}
 
-	trusted := func(s string) bool {
-		return s != "" && (slices.Contains(config.Trust.Sources, s) || sources.Has(s))
+	texts, err := e.foreignTexts(own, locked, trusted)
+	if err != nil {
+		return nil, err
 	}
 
-	found := map[string][]string{}
+	found := untrustedError{project: e.Project, origins: map[string][]string{}, downloads: map[string][]string{}}
 	check := func(what, s string) error {
 		r, err := ref.ParseIn(e.Project, s)
 		if err != nil {
@@ -91,7 +114,7 @@ func (e env) untrusted() (map[string][]string, error) {
 		}
 
 		if origin := r.Origin(); origin != "" && !trusted(origin) && !trusted(r.Repo()) {
-			found[origin] = append(found[origin], what)
+			found.origins[origin] = append(found.origins[origin], what)
 		}
 
 		return nil
@@ -115,66 +138,114 @@ func (e env) untrusted() (map[string][]string, error) {
 		}
 	}
 
-	if len(found) == 0 {
+	for _, text := range texts {
+		if !trusted(text.key) {
+			found.texts = append(found.texts, text)
+		}
+	}
+
+	if len(found.origins) == 0 && len(found.texts) == 0 {
 		return nil, nil
 	}
 
-	return found, nil
+	for origin, names := range found.origins {
+		for _, name := range names {
+			// A manifest that oku asks about names its downloads itself.
+			asked := slices.ContainsFunc(found.texts, func(t lockedText) bool { return t.name == name })
+			if p, ok := locked.Find(name); ok && !asked {
+				if from := publishers(p, origin); len(from) > 0 {
+					found.downloads[name] = from
+				}
+			}
+		}
+	}
+
+	return &found, nil
 }
 
-// trustProject asks the user to trust the origins the project names that are
-// not trusted yet, and records the answer. yes trusts them without asking, and
-// without a terminal oku refuses.
-func (e env) trustProject(cmd *cobra.Command, opts Options, yes bool) error {
-	origins, err := e.untrusted()
-	if err != nil || origins == nil {
+// trusted returns the test for what the user trusted, in config.toml or by
+// answering oku.
+func (e env) trusted() (func(string) bool, error) {
+	config, err := source.Read(e.ConfigPath())
+	if err != nil {
+		return nil, err
+	}
+
+	sources, err := trust.ReadSources(e.data)
+	if err != nil {
+		return nil, err
+	}
+
+	return func(s string) bool {
+		return s != "" && (slices.Contains(config.Trust.Sources, s) || sources.Has(s))
+	}, nil
+}
+
+// trustInferred records the manifests of locked that oku would ask about, so the
+// next command does not ask. This command inferred them, or trustProject passed
+// them before it.
+func (e env) trustInferred(locked *lock.Lock) error {
+	if e.Project == "" {
+		return nil
+	}
+
+	own, err := list.Read(e.ListPath())
+	if err != nil {
 		return err
 	}
 
-	refused, err := e.refuseUntrusted(origins)
+	trusted, err := e.trusted()
 	if err != nil {
+		return err
+	}
+
+	texts, err := e.foreignTexts(own, locked, trusted)
+	if err != nil {
+		return err
+	}
+
+	var keys []string
+	for _, text := range texts {
+		keys = append(keys, text.key)
+	}
+
+	if len(keys) == 0 {
+		return nil
+	}
+
+	sources, err := trust.ReadSources(e.data)
+	if err != nil {
+		return err
+	}
+
+	return sources.Add(keys...)
+}
+
+// trustProject asks the user to trust what the project installs from and they
+// have not trusted yet, and records the answer. yes trusts it without asking,
+// and without a terminal oku refuses.
+func (e env) trustProject(cmd *cobra.Command, opts Options, yes bool) error {
+	found, err := e.untrusted()
+	if err != nil || found == nil {
 		return err
 	}
 
 	if !yes {
 		if !interactive(cmd, opts) {
-			return refused
+			return *found
 		}
 
 		defer status.Pause(cmd.Context())()
 
 		terminal := cmd.ErrOrStderr()
-		fmt.Fprintf(terminal, "%s installs from sources you have not trusted:\n%s", e.Project, refused.list())
+		fmt.Fprintf(terminal, "%s installs from sources you have not trusted:\n%s", e.Project, found.list())
 
 		if !confirm(cmd.InOrStdin(), terminal, "trust them?") {
 			return errors.New("not trusted, nothing was installed")
 		}
 	}
 
-	return e.recordTrust(cmd, slices.Sorted(maps.Keys(origins)))
-}
-
-// refuseUntrusted is the error for the origins, with where oku.lock says each
-// of their packages downloads from.
-func (e env) refuseUntrusted(origins map[string][]string) (untrustedError, error) {
-	locked, err := lock.Read(e.LockPath())
-	if err != nil {
-		return untrustedError{}, err
-	}
-
-	downloads := map[string][]string{}
-
-	for origin, names := range origins {
-		for _, name := range names {
-			if p, ok := locked.Find(name); ok {
-				if from := publishers(p, origin); len(from) > 0 {
-					downloads[name] = from
-				}
-			}
-		}
-	}
-
-	return untrustedError{project: e.Project, origins: origins, downloads: downloads}, nil
+	return e.recordTrust(cmd, found)
 }
 
 // publishers names who serves the downloads that p pins for this machine, or
@@ -269,19 +340,27 @@ func (e env) trustTyped(r ref.Ref) error {
 	return sources.Add(r.Origin())
 }
 
-// recordTrust saves origins as trusted and says so.
-func (e env) recordTrust(cmd *cobra.Command, origins []string) error {
+// recordTrust saves everything in found as trusted and says so.
+func (e env) recordTrust(cmd *cobra.Command, found *untrustedError) error {
 	sources, err := trust.ReadSources(e.data)
 	if err != nil {
 		return err
 	}
 
-	if err := sources.Add(origins...); err != nil {
+	if err := sources.Add(found.keys()...); err != nil {
 		return err
 	}
 
-	for _, origin := range origins {
+	for _, origin := range slices.Sorted(maps.Keys(found.origins)) {
 		finished(cmd.ErrOrStderr(), "trusted %s", origin)
+	}
+
+	for _, text := range found.texts {
+		finished(cmd.ErrOrStderr(), "trusted the manifest that oku.lock holds for %s", printable(text.name))
+
+		for _, why := range text.why {
+			fmt.Fprintf(cmd.ErrOrStderr(), "  %s %s\n", printable(text.name), why)
+		}
 	}
 
 	return nil

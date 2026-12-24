@@ -2459,8 +2459,31 @@ func localGit(url string) bool {
 	return !strings.Contains(url, ":")
 }
 
-// gitRepos returns each git repo that m names, for its versions and its source.
-func gitRepos(m *manifest.Manifest) []*string {
+// DownloadURLs returns each URL that m names for a download, its checks and the
+// files of its build.
+func DownloadURLs(m *manifest.Manifest) []string {
+	var urls []string
+
+	for _, a := range m.Artifacts {
+		urls = append(urls, a.URL, a.SHA256URL, a.SigstoreBundle, a.SHA256URLBundle, a.SigstoreSignature,
+			a.SigstoreCertificate, a.SHA256URLSignature, a.SHA256URLCertificate, a.Provenance)
+	}
+
+	if m.Build != nil {
+		urls = append(urls, m.Build.Source.URL, m.Build.Source.SHA256URL)
+
+		for _, step := range m.Build.Steps {
+			if step.Fetch != nil {
+				urls = append(urls, step.Fetch.URL, step.Fetch.SHA256URL)
+			}
+		}
+	}
+
+	return slices.DeleteFunc(urls, func(u string) bool { return u == "" })
+}
+
+// GitRepos returns each git repo that m names, for its versions and its source.
+func GitRepos(m *manifest.Manifest) []*string {
 	versions := []*manifest.Version{&m.Version}
 	for i := range m.Artifacts {
 		if v := m.Artifacts[i].Version; v != nil {
@@ -2489,7 +2512,7 @@ func gitRepos(m *manifest.Manifest) []*string {
 // root folder.
 func (e Installer) CheckURLs(opts Options, r ref.Ref, m *manifest.Manifest) error {
 	if r.Kind == ref.File {
-		for _, git := range gitRepos(m) {
+		for _, git := range GitRepos(m) {
 			if localGit(*git) && !strings.HasPrefix(strings.ToLower(strings.TrimSpace(*git)), "file:") {
 				*git = gitPath(*git, r.Location)
 			}
@@ -2522,31 +2545,16 @@ func localURLs(r ref.Ref, m *manifest.Manifest, project string) error {
 		served = netpolicy.Local(u.Hostname())
 	}
 
-	var urls []string
+	urls := DownloadURLs(m)
 
 	switch m.Version.From {
 	case manifest.FromPage, manifest.FromRedirect, manifest.FromSparkle:
 		urls = append(urls, m.Version.Repo)
 	}
 
-	for _, a := range m.Artifacts {
-		urls = append(urls, a.URL, a.SHA256URL, a.SigstoreBundle, a.SHA256URLBundle, a.SigstoreSignature,
-			a.SigstoreCertificate, a.SHA256URLSignature, a.SHA256URLCertificate, a.Provenance)
-	}
-
-	if m.Build != nil {
-		urls = append(urls, m.Build.Source.URL, m.Build.Source.SHA256URL)
-
-		for _, step := range m.Build.Steps {
-			if step.Fetch != nil {
-				urls = append(urls, step.Fetch.URL, step.Fetch.SHA256URL)
-			}
-		}
-	}
-
 	// oku clones the source outside the sandbox, so a local repo, such as a
 	// password store, would reach the build.
-	for _, repo := range gitRepos(m) {
+	for _, repo := range GitRepos(m) {
 		git := *repo
 
 		switch local := localGit(git); {

@@ -468,13 +468,15 @@ func setAllowed(cmd *cobra.Command, opts Options, args []string, allow bool) err
 
 	finished(cmd.OutOrStdout(), "allowed %s", e.Project)
 
-	origins, err := e.untrusted()
+	found, err := e.untrusted()
 	if err != nil {
 		return err
 	}
 
-	if err := e.recordTrust(cmd, slices.Sorted(maps.Keys(origins))); err != nil {
-		return err
+	if found != nil {
+		if err := e.recordTrust(cmd, found); err != nil {
+			return err
+		}
 	}
 
 	for _, path := range tracked {

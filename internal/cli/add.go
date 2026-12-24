@@ -389,7 +389,11 @@ func runAdd(
 			return err
 		}
 
-		return locked.Write(e.LockPath())
+		if err := locked.Write(e.LockPath()); err != nil {
+			return err
+		}
+
+		return e.trustInferred(locked)
 	}
 
 	if err := e.apply(cmd, opts, c); err != nil {
