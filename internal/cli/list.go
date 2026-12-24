@@ -111,7 +111,7 @@ func newListCmd(opts Options) *cobra.Command {
 
 				where := "the global list"
 				if e.Project != "" {
-					where = "the project " + s.Home(e.Project)
+					where = "the project " + s.Home(ui.Clean(e.Project))
 				}
 
 				fmt.Fprintln(out, s.Dim(count(len(pkgs), "package")+" in "+where))
@@ -273,5 +273,5 @@ func (e env) mergedList(cmd *cobra.Command, opts Options) (merged, error) {
 // hint prints a line that says what to do next, such as the hint of an empty
 // list, with each `command` in colour on a terminal.
 func hint(w io.Writer, text string) {
-	fmt.Fprintln(w, ui.For(w).Code(text))
+	fmt.Fprintln(w, ui.For(w).Code(ui.Clean(text)))
 }

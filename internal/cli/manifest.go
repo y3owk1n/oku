@@ -190,6 +190,8 @@ status 1 when any file has an error. Warnings do not fail it.`,
 				// A terminal gets a mark in front of each line. A pipe keeps the
 				// "file: kind: text" form that editors read.
 				for _, problem := range report.Errors {
+					problem = ui.Clean(problem)
+
 					if s.On() {
 						fmt.Fprintf(out, "%s %s %s\n", s.Cross(), s.Bold(file+":"), s.Code(problem))
 					} else {
@@ -198,6 +200,8 @@ status 1 when any file has an error. Warnings do not fail it.`,
 				}
 
 				for _, warning := range report.Warnings {
+					warning = ui.Clean(warning)
+
 					if s.On() {
 						fmt.Fprintf(out, "%s %s %s\n", s.Note(), s.Bold(file+":"), s.Code(warning))
 					} else {
@@ -647,7 +651,7 @@ func runManifestTest(
 			func(path string, entry fs.DirEntry, err error) error {
 				if err == nil && !entry.IsDir() {
 					rel, _ := filepath.Rel(got.Profile.StorePath, path)
-					fmt.Fprintf(out, "  %s\n", filepath.ToSlash(rel))
+					printf(out, "  %s\n", filepath.ToSlash(rel))
 				}
 
 				return nil

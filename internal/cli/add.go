@@ -416,7 +416,7 @@ func runAdd(
 
 	if got.LockOnly {
 		fmt.Fprintln(cmd.OutOrStdout(), s.Done(
-			"added "+s.Bold(got.Lock.Name)+" "+got.Lock.Version+
+			"added "+s.Bold(ui.Line(got.Lock.Name))+" "+ui.Line(got.Lock.Version)+
 				", pinned and not installed on "+platform.Host().String(),
 		))
 
@@ -424,7 +424,7 @@ func runAdd(
 	}
 
 	fmt.Fprintln(cmd.OutOrStdout(), s.Done(
-		"added "+s.Bold(got.Lock.Name)+" "+got.Lock.VersionOn(platform.Host().String()),
+		"added "+s.Bold(ui.Line(got.Lock.Name))+" "+ui.Line(got.Lock.VersionOn(platform.Host().String())),
 	))
 
 	programs, _ := filepath.Glob(filepath.Join(got.Profile.StorePath, "bin", "*"))

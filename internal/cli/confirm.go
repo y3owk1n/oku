@@ -19,6 +19,7 @@ import (
 // answer.
 func confirm(in io.Reader, out io.Writer, question string) bool {
 	s := ui.For(out)
+	question = ui.Clean(question)
 
 	if s.On() {
 		fmt.Fprintf(out, "%s %s %s ", s.Accent("?"), s.Bold(question), s.Dim("y/N"))

@@ -137,9 +137,9 @@ func newGenerationsCmd(opts Options) *cobra.Command {
 				}
 
 				if gen.Current {
-					tab.Styled(cells, mark, nil, nil, nil)
+					tab.Raw(cells, mark, nil, nil, nil)
 				} else {
-					tab.Styled(cells, nil, s.Dim, s.Dim, nil)
+					tab.Raw(cells, nil, s.Dim, s.Dim, nil)
 				}
 
 				previous = gen
@@ -185,7 +185,9 @@ func changes(s ui.Style, from, to profile.Generation) string {
 	var parts []string
 
 	for _, d := range generationDeltas(from, to) {
-		name := d.Name
+		name := ui.Line(d.Name)
+		d.Before, d.After, d.Note = ui.Line(d.Before), ui.Line(d.After), ui.Line(d.Note)
+
 		if d.Kind == "file" {
 			name = s.Home(name)
 		}

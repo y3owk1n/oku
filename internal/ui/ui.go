@@ -314,18 +314,22 @@ func (s Style) Table(header ...string) *Table {
 }
 
 // Row adds a row of plain cells.
-func (t *Table) Row(cells ...string) {
-	row := make([]cell, len(cells))
-	for i, text := range cells {
-		row[i] = cell{text: text}
-	}
-
-	t.rows = append(t.rows, row)
-}
+func (t *Table) Row(cells ...string) { t.Styled(cells) }
 
 // Styled adds a row and styles each cell with the function at its index. A nil
-// function leaves that cell plain.
+// function leaves that cell plain. The text goes through Line first.
 func (t *Table) Styled(cells []string, styles ...func(string) string) {
+	clean := make([]string, len(cells))
+	for i, text := range cells {
+		clean[i] = Line(text)
+	}
+
+	t.Raw(clean, styles...)
+}
+
+// Raw is Styled for cells that the caller styled in part, and so passed the
+// text of a package or a list through Line itself.
+func (t *Table) Raw(cells []string, styles ...func(string) string) {
 	row := make([]cell, len(cells))
 	for i, text := range cells {
 		row[i] = cell{text: text}
@@ -813,10 +817,11 @@ func (s Style) KV(w io.Writer, pairs ...[2]string) error {
 }
 
 // Clean makes the characters in text that hidden reports visible, such as an
-// escape as \x1b, and keeps tabs and newlines. It drops a carriage return before a newline, which
-// is how ssh and Windows programs end a line. Text from a package, such as its
-// description or a command it runs, could otherwise move the cursor, hide the
-// rest of a line or write to the terminal's clipboard.
+// escape as \x1b, and keeps tabs and newlines. It drops a carriage return
+// before a newline, which is how ssh and Windows programs end a line. Text from
+// a package or a list, such as a description or a command, could otherwise move
+// the cursor, hide the rest of a line or write to the terminal's clipboard. It
+// would escape oku's own colours too, so it goes before any styling.
 func Clean(text string) string {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	if !strings.ContainsFunc(text, hidden) {
@@ -840,6 +845,14 @@ func Clean(text string) string {
 
 	return b.String()
 }
+
+// Line is Clean for text that belongs on one line, such as a name. A newline in
+// it could start a line that looks like oku's own.
+func Line(text string) string {
+	return lineBreaks.Replace(Clean(text))
+}
+
+var lineBreaks = strings.NewReplacer("\n", `\n`, "\t", `\t`)
 
 // hidden reports whether r is a character that a terminal does not show, or one
 // that changes the order of the text around it. A joiner is part of some emoji

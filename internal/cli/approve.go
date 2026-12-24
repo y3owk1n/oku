@@ -119,7 +119,7 @@ func (e env) ageChecker(
 			question = fmt.Sprintf("take it? (no keeps %s)", locked)
 		}
 
-		fmt.Fprintf(out, "%s, so oku cannot check how old it is.\n", why)
+		printf(out, "%s, so oku cannot check how old it is.\n", why)
 
 		if !confirm(cmd.InOrStdin(), out, question) {
 			return false, fmt.Errorf("%s %s: %w", name, version, install.ErrNotTaken)
@@ -183,7 +183,7 @@ func (e env) trustChecker(
 		defer status.Pause(cmd.Context())()
 
 		out := cmd.ErrOrStderr()
-		fmt.Fprintf(out, "%s, so oku would trust its first download.\n", why)
+		printf(out, "%s, so oku would trust its first download.\n", why)
 
 		if !confirm(cmd.InOrStdin(), out, "trust it?") {
 			return firstUseRefused(version, "you did not trust it", fmt.Sprintf("%s %s: not trusted", name, version))
@@ -247,6 +247,8 @@ func (e env) approver(
 	flags *buildFlags,
 ) func(*manifest.Manifest, platform.Platform, *manifest.Artifact) error {
 	return func(m *manifest.Manifest, host platform.Platform, a *manifest.Artifact) error {
+		version := ui.Line(m.Version.Value)
+
 		// One approval covers the manifest hash, and pinning the lock for another
 		// platform can run that platform's vendor steps, so the prompt lists the
 		// commands of every platform.
@@ -289,7 +291,7 @@ func (e env) approver(
 				return fmt.Errorf(
 					"%s %s runs commands, and this host cannot sandbox them, because %s\n"+
 						"require_sandbox in config.toml refuses that, delete the line to run them anyway",
-					m.Package.Name, m.Version.Value, why,
+					m.Package.Name, version, why,
 				)
 			}
 
@@ -325,7 +327,7 @@ func (e env) approver(
 					out,
 					"%s %s runs its download on your machine to generate completions:\n\n    %s\n"+
 						"  %s\n",
-					s.Bold(m.Package.Name), m.Version.Value, ui.Clean(a.Completions.Generate),
+					s.Bold(m.Package.Name), version, ui.Clean(a.Completions.Generate),
 					s.Warn("(once for each of "+strings.Join(manifest.Shells, ", ")+")"),
 				)
 			case len(steps) > 0:
@@ -333,7 +335,7 @@ func (e env) approver(
 					out,
 					"%s %s builds from source and runs these commands on your machine:\n\n",
 					s.Bold(m.Package.Name),
-					m.Version.Value,
+					version,
 				)
 			}
 
@@ -401,7 +403,7 @@ func (e env) approver(
 
 				fmt.Fprintf(
 					out, "%s %s sets these variables in your shell while it is installed:\n\n",
-					s.Bold(m.Package.Name), m.Version.Value,
+					s.Bold(m.Package.Name), version,
 				)
 
 				for _, name := range slices.Sorted(maps.Keys(m.Env)) {
@@ -438,7 +440,7 @@ func (e env) approver(
 					Version: m.Version.Value,
 					Text: fmt.Sprintf(
 						"%s %s needs approval to %s, and this is not a terminal\npass --yes to approve",
-						m.Package.Name, m.Version.Value, action,
+						m.Package.Name, version, action,
 					),
 					Why: "oku cannot ask without a terminal, pass --yes to approve it",
 				}
@@ -456,7 +458,7 @@ func (e env) approver(
 			if !approved {
 				fmt.Fprintf(
 					terminal, "%s rejected %s %s\n",
-					s.Bad(s.Pick("✗", "x")), m.Package.Name, m.Version.Value,
+					s.Bad(s.Pick("✗", "x")), m.Package.Name, version,
 				)
 
 				return install.NotApprovedError{
@@ -468,7 +470,7 @@ func (e env) approver(
 
 			fmt.Fprintf(
 				terminal, "%s approved %s %s\n",
-				s.Good(s.Pick("✓", "ok")), m.Package.Name, m.Version.Value,
+				s.Good(s.Pick("✓", "ok")), m.Package.Name, version,
 			)
 		}
 

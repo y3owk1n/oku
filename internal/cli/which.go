@@ -66,9 +66,9 @@ func newWhichCmd(opts Options) *cobra.Command {
 
 			if err := s.KV(
 				out,
-				[2]string{"program", s.Bold(answer.Program)},
-				[2]string{"package", answer.Package + " " + answer.Version},
-				[2]string{"path", s.Home(answer.Path)},
+				[2]string{"program", s.Bold(ui.Line(answer.Program))},
+				[2]string{"package", ui.Line(answer.Package + " " + answer.Version)},
+				[2]string{"path", s.Home(ui.Line(answer.Path))},
 			); err != nil {
 				return err
 			}

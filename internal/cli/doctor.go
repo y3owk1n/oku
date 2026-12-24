@@ -100,6 +100,8 @@ func runDoctor(cmd *cobra.Command, opts Options) error {
 		s := ui.For(out)
 
 		for _, c := range r.checks {
+			c.Message = ui.Clean(c.Message)
+
 			if !s.On() {
 				fmt.Fprintf(out, "%-8s %s\n", c.Status, c.Message)
 

@@ -392,6 +392,8 @@ func syncRow(_ ui.Style, tab *ui.Table, _, name, version, note string) {
 // and a yellow tilde for one a dry run would change. The name is padded to the
 // longest one, so the rows align.
 func liveRow(s ui.Style, nameWidth int, kind, name, version, note string) string {
+	name, version, note = ui.Line(name), ui.Line(version), ui.Line(note)
+
 	var glyph string
 
 	switch kind {

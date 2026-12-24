@@ -45,10 +45,10 @@ func (e env) mergeConflict(cmd *cobra.Command) (*adoption, error) {
 	s := ui.For(w)
 
 	fmt.Fprintf(w, "%s has git merge conflicts, so oku merged %s and %s, and the sync checks the result\n",
-		s.Home(e.LockPath()), conflict.oursName, conflict.theirsName)
+		s.Home(ui.Clean(e.LockPath())), ui.Line(conflict.oursName), ui.Line(conflict.theirsName))
 
 	for _, note := range notes {
-		fmt.Fprintln(w, "  "+note)
+		printf(w, "  %s\n", note)
 	}
 
 	return &adoption{before: before}, nil

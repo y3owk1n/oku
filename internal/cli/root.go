@@ -491,7 +491,7 @@ func scopedEnv(cmd *cobra.Command, opts Options) (env, error) {
 
 		cmd.Annotations[projectShown] = "yes"
 		s := ui.For(cmd.ErrOrStderr())
-		fmt.Fprintln(cmd.ErrOrStderr(), s.Dim("project "+s.Home(e.Project)))
+		fmt.Fprintln(cmd.ErrOrStderr(), s.Dim("project "+s.Home(ui.Clean(e.Project))))
 	}
 
 	return e, nil

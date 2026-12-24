@@ -81,7 +81,7 @@ func runShell(
 
 		command = []string{shell}
 
-		fmt.Fprintf(
+		printf(
 			cmd.ErrOrStderr(),
 			"oku shell with %s, leave it with exit\n",
 			strings.Join(refs, ", "),
@@ -201,7 +201,7 @@ func openRefs(
 
 		// shell and run write no lock, so there is nothing to pin the digest in.
 		if got.FirstUse {
-			fmt.Fprintf(
+			printf(
 				cmd.ErrOrStderr(),
 				"%s publishes no checksum, so oku trusted this download\n",
 				got.Lock.Name,

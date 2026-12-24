@@ -224,14 +224,21 @@ func writeDeltas(w io.Writer, deltas []delta) error {
 	tab := s.Table("", "kind", "name", "change")
 
 	for _, d := range deltas {
-		mark := map[string]string{wasAdded: s.Good("+"), wasRemoved: s.Bad("-"), wasChanged: s.Warn("~")}[d.Change]
+		mark, style := "~", s.Warn
+
+		switch d.Change {
+		case wasAdded:
+			mark, style = "+", s.Good
+		case wasRemoved:
+			mark, style = "-", s.Bad
+		}
 
 		name := d.Name
 		if d.Kind == "file" {
 			name = s.Home(name)
 		}
 
-		tab.Styled([]string{mark, d.Kind, name, d.text(s.Arrow())}, nil, s.Dim, s.Bold, nil)
+		tab.Styled([]string{mark, d.Kind, name, d.text(s.Arrow())}, style, s.Dim, s.Bold, nil)
 	}
 
 	return tab.Write(w)
@@ -245,7 +252,7 @@ func writeMarkdown(w io.Writer, deltas []delta) {
 		return
 	}
 
-	cell := func(s string) string { return strings.ReplaceAll(s, "|", `\|`) }
+	cell := func(s string) string { return strings.ReplaceAll(ui.Line(s), "|", `\|`) }
 
 	fmt.Fprint(w, "| Change | Kind | Name | Before | After |\n|---|---|---|---|---|\n")
 
