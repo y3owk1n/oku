@@ -708,11 +708,33 @@ func splitBin(raw []any) ([]string, []Wrapper, error) {
 		case map[string]any:
 			var w Wrapper
 
+			for _, key := range slices.Sorted(maps.Keys(v)) {
+				_, isText := v[key].(string)
+
+				switch key {
+				case "name", "run", "path":
+					if !isText {
+						return nil, nil, fmt.Errorf("bin[%d]: %s wants a string", i, key)
+					}
+				case "args":
+				default:
+					return nil, nil, fmt.Errorf(
+						"bin[%d]: unknown key %q, use name, run and args, or name and path",
+						i,
+						key,
+					)
+				}
+			}
+
 			w.Name, _ = v["name"].(string)
 			w.Run, _ = v["run"].(string)
 			w.Path, _ = v["path"].(string)
 
-			rawArgs, _ := v["args"].([]any)
+			rawArgs, isArray := v["args"].([]any)
+			if v["args"] != nil && !isArray {
+				return nil, nil, fmt.Errorf("bin[%d]: args wants an array of strings", i)
+			}
+
 			for _, arg := range rawArgs {
 				text, ok := arg.(string)
 				if !ok {
@@ -720,16 +742,6 @@ func splitBin(raw []any) ([]string, []Wrapper, error) {
 				}
 
 				w.Args = append(w.Args, text)
-			}
-
-			for _, key := range slices.Sorted(maps.Keys(v)) {
-				if key != "name" && key != "run" && key != "args" && key != "path" {
-					return nil, nil, fmt.Errorf(
-						"bin[%d]: unknown key %q, use name, run and args, or name and path",
-						i,
-						key,
-					)
-				}
 			}
 
 			if strings.ContainsAny(w.Run+strings.Join(w.Args, ""), "\r\n") {

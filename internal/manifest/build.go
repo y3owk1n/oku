@@ -231,15 +231,20 @@ func ParseDep(value any) (Dep, error) {
 	case string:
 		d.Ref = v
 	case map[string]any:
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			_, isText := v[key].(string)
+
+			switch {
+			case key != "ref" && key != "version" && key != "when":
+				return Dep{}, fmt.Errorf("unknown key %q, use ref, version and when", key)
+			case key != "when" && !isText:
+				return Dep{}, fmt.Errorf("%s wants a string", key)
+			}
+		}
+
 		d.Ref, _ = v["ref"].(string)
 		version, _ := v["version"].(string)
 		d.Version = WantedVersion(version)
-
-		for _, key := range slices.Sorted(maps.Keys(v)) {
-			if key != "ref" && key != "version" && key != "when" {
-				return Dep{}, fmt.Errorf("unknown key %q, use ref, version and when", key)
-			}
-		}
 
 		when, err := platform.ParseWhen(v["when"])
 		if err != nil {

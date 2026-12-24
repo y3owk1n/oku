@@ -771,7 +771,8 @@ bin = ["bin/ffmpeg", { name = "ffprobe", path = "bin/ffprobe" }]
 | `{ name, run, args }` | `bin/<name>`, a program that oku writes |
 
 A table's `name` uses the characters of a package name. `path` and `run` do not
-go together, and `path` takes no `args`.
+go together, and `path` takes no `args`. A value of the wrong type, such as
+`args = "x.js"`, is an error.
 
 ### Run a program through an interpreter
 
@@ -1232,7 +1233,8 @@ deps = ["github:someone/recipes#ca-certificates"]
 ```
 
 A dep is a ref string, or a table with `ref`, an optional `version` and an
-optional `when`. `when` takes the form of a package's
+optional `when`. `version` is a string, and oku refuses `version = 22` without
+quotes. `when` takes the form of a package's
 [`when` in oku.toml](oku-toml.md#when), without `host`, and limits the dep to
 matching platforms. The same dep may appear twice with a version for each platform:
 
