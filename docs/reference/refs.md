@@ -100,6 +100,8 @@ oku add github:BurntSushi/ripgrep@14.1.1
 - With a manifest that fixes one version, `@version` only checks that the
   manifest provides it.
 - Quote a range in the shell, as in `oku add 'npm:prettier@^3'`.
+- A version may start with the `v` of its tag, alone or in a range. `@v1.4.0`
+  picks the same release as `@1.4.0`. `oku.toml` records it without the `v`.
 - `oku.toml` records the version as `{ ref = "...", version = "^1.4" }`.
 - `oku.lock` pins the version oku picked, and `oku sync` keeps it while the
   list's version allows it.

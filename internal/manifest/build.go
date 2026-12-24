@@ -232,7 +232,8 @@ func ParseDep(value any) (Dep, error) {
 		d.Ref = v
 	case map[string]any:
 		d.Ref, _ = v["ref"].(string)
-		d.Version, _ = v["version"].(string)
+		version, _ := v["version"].(string)
+		d.Version = WantedVersion(version)
 
 		for _, key := range slices.Sorted(maps.Keys(v)) {
 			if key != "ref" && key != "version" && key != "when" {

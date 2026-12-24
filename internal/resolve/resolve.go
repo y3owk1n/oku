@@ -322,8 +322,11 @@ func IsRange(want string) bool {
 
 // Matches reports whether version is one that want selects. An empty want
 // selects every version, a range those that satisfy it, and a version itself
-// and every version it is a prefix of, so "22" selects 22.1.0.
+// and every version it is a prefix of, so "22" selects 22.1.0. A manifest may fix
+// a version that starts with v, and want never does.
 func Matches(version, want string) (bool, error) {
+	version = manifest.WantedVersion(version)
+
 	switch {
 	case want == "":
 		return true, nil

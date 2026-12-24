@@ -16,6 +16,7 @@ import (
 	"github.com/y3owk1n/oku/internal/crates"
 	"github.com/y3owk1n/oku/internal/goproxy"
 	"github.com/y3owk1n/oku/internal/infer"
+	"github.com/y3owk1n/oku/internal/manifest"
 	"github.com/y3owk1n/oku/internal/pypi"
 )
 
@@ -456,7 +457,7 @@ func splitVersion(s string) (string, string) {
 		return s, ""
 	}
 
-	return s[:i], s[i+1:]
+	return s[:i], manifest.WantedVersion(s[i+1:])
 }
 
 func hasAnyPrefix(s string, prefixes []string) bool {

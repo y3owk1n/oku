@@ -662,7 +662,8 @@ func toEntry(value any) (Entry, error) {
 		}
 
 		e.Ref, _ = v["ref"].(string)
-		e.Version, _ = v["version"].(string)
+		version, _ := v["version"].(string)
+		e.Version = manifest.WantedVersion(version)
 		e.Service, _ = v["service"].(bool)
 		e.System, _ = v["system"].(bool)
 		e.Asset, _ = v["asset"].(string)
