@@ -770,15 +770,18 @@ order step in `prd/product.md`.
 - B362 [3] Store paths that hold an identical file of 8 KiB or more keep one
   copy of it on disk, and each still reads the same bytes and runs as before.
   Where the filesystem clones, the file keeps its mode. Elsewhere it is one
-  hard link with no write bits. `oku du` counts it once. On Windows a program
+  hard link with no write bits. `oku du` counts it once. A file with an
+  extended attribute that the kernel did not set keeps its own copy, so
+  `com.apple.provenance` on macOS does not stop sharing. On Windows a program
   or library is never shared, so one that runs never keeps gc from deleting
   another store path.
 - B363 [3] `oku gc` frees only what deleting a store path frees. A file that a
   kept store path shares counts as nothing, and a file several deleted paths
   share counts once. Once no store path holds a shared file, gc deletes it.
 - B364 [3] `oku gc` shares the identical files of store paths from before oku
-  shared files, and says how many and what that saved. `--dry-run` says how
-  many it would share and changes nothing.
+  shared files, and of those whose record of shared files is empty. It says
+  how many and what that saved. `--dry-run` says how many it would share and
+  changes nothing.
 - B369 [3] A generation whose packages are the same as those of the generation
   it replaces uses the same links into the store. Its `oku.lock`, when
   unchanged, and each file whose content and mode did not change are hard
