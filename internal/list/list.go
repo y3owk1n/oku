@@ -22,6 +22,7 @@ import (
 	"github.com/y3owk1n/oku/internal/manifest"
 	"github.com/y3owk1n/oku/internal/platform"
 	"github.com/y3owk1n/oku/internal/settings"
+	"github.com/y3owk1n/oku/internal/ui"
 )
 
 // FileName is the list's file name.
@@ -200,7 +201,7 @@ func Parse(data []byte, origin string) (*List, error) {
 		var keys []string
 		for _, missing := range strict.Errors {
 			row, _ := missing.Position()
-			keys = append(keys, fmt.Sprintf("line %d: unknown table or key %s", row, strings.Join(missing.Key(), ".")))
+			keys = append(keys, fmt.Sprintf("line %d: unknown table or key %s", row, ui.Line(strings.Join(missing.Key(), "."))))
 		}
 
 		return nil, fmt.Errorf("%s: %s", origin, strings.Join(keys, ", "))

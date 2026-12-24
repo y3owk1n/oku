@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/y3owk1n/oku/internal/lock"
+	"github.com/y3owk1n/oku/internal/manifest"
 	"github.com/y3owk1n/oku/internal/shellhook"
 	"github.com/y3owk1n/oku/internal/source"
 )
@@ -44,7 +45,10 @@ func completePackages(opts Options) cobra.CompletionFunc {
 
 		names := make([]string, 0, len(locked.Packages))
 		for _, pkg := range locked.Packages {
-			names = append(names, pkg.Name)
+			// A cloned project's oku.lock may hold any text as a name.
+			if manifest.ValidName(pkg.Name) {
+				names = append(names, pkg.Name)
+			}
 		}
 
 		return fixed(names, args)

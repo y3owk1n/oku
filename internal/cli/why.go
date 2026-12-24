@@ -49,7 +49,7 @@ dep.`,
 			out := cmd.OutOrStdout()
 
 			if answer.InList != "" {
-				fmt.Fprintf(
+				printf(
 					out,
 					"%s %s is in your list, from %s\n",
 					answer.Name,
@@ -59,7 +59,7 @@ dep.`,
 			}
 
 			for _, user := range answer.NeededBy {
-				fmt.Fprintf(
+				printf(
 					out,
 					"%s %s is needed by %s %s\n",
 					answer.Name,

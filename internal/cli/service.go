@@ -530,7 +530,7 @@ func controlService(cmd *cobra.Command, opts Options, action, name string) error
 		return printJSON(cmd, newServiceRow(item, d, status))
 	}
 
-	fmt.Fprintf(out, "%s: %s\n", name, describeStatus(status, d, item.System))
+	printf(out, "%s: %s\n", name, describeStatus(status, d, item.System))
 
 	return nil
 }

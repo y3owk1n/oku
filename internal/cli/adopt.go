@@ -72,7 +72,7 @@ func adopt(cmd *cobra.Command, opts Options, e env, arg string) error {
 
 	switch {
 	case errors.Is(err, ref.ErrNotFound):
-		fmt.Fprintf(out, "%s has no %s beside it, so oku resolves versions fresh\n", r, lockName)
+		printf(out, "%s has no %s beside it, so oku resolves versions fresh\n", r, lockName)
 	case err != nil:
 		return err
 	default:

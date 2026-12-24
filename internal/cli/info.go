@@ -93,12 +93,12 @@ func newInfoCmd(opts Options) *cobra.Command {
 			}
 
 			pairs := [][2]string{
-				{"name", s.Bold(pkg.Name)},
-				{"version", pkg.Version},
-				{"ref", s.Home(pkg.Ref)},
-				{"commit", commit},
-				{"installed", strategy},
-				{"store", s.Home(pkg.StorePath)},
+				{"name", s.Bold(ui.Line(pkg.Name))},
+				{"version", ui.Line(pkg.Version)},
+				{"ref", s.Home(ui.Line(pkg.Ref))},
+				{"commit", ui.Line(commit)},
+				{"installed", ui.Line(strategy)},
+				{"store", s.Home(ui.Line(pkg.StorePath))},
 			}
 
 			if entry.Inferred {
@@ -109,7 +109,7 @@ func newInfoCmd(opts Options) *cobra.Command {
 			}
 
 			if at.Verified != "" {
-				verified := install.VerifiedText(at.Verified)
+				verified := ui.Line(install.VerifiedText(at.Verified))
 				if at.Verified == lock.VerifiedFirstUse {
 					verified = s.Warn(verified)
 				}
@@ -125,7 +125,7 @@ func newInfoCmd(opts Options) *cobra.Command {
 			}
 
 			if at.VendorSHA256 != "" {
-				pairs = append(pairs, [2]string{"vendored", "sha256 " + at.VendorSHA256})
+				pairs = append(pairs, [2]string{"vendored", "sha256 " + ui.Line(at.VendorSHA256)})
 			}
 
 			var deps []string
@@ -136,14 +136,14 @@ func newInfoCmd(opts Options) *cobra.Command {
 				}
 			}
 
-			pairs = append(pairs, [2]string{"deps", strings.Join(deps, ", ")})
+			pairs = append(pairs, [2]string{"deps", ui.Line(strings.Join(deps, ", "))})
 
 			bins, _ := filepath.Glob(filepath.Join(pkg.StorePath, "bin", "*"))
 			for i, bin := range bins {
 				bins[i] = filepath.Base(bin)
 			}
 
-			pairs = append(pairs, [2]string{"programs", ui.Clean(strings.Join(bins, ", "))})
+			pairs = append(pairs, [2]string{"programs", ui.Line(strings.Join(bins, ", "))})
 
 			return s.KV(out, pairs...)
 		},

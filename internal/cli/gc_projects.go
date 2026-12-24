@@ -122,12 +122,12 @@ func (e env) removeGoneProjects(
 
 			gone = append(gone, state)
 			fmt.Fprintln(out, mark(fmt.Sprintf(
-				"%s project %s, %s (%s)", verb, s.Home(state.dir), state.gone, count(len(gens), "generation"),
+				"%s project %s, %s (%s)", verb, s.Home(ui.Clean(state.dir)), state.gone, count(len(gens), "generation"),
 			)))
 		case state.away:
-			fmt.Fprintf(out, "kept project %s, its volume is not mounted\n", s.Home(state.dir))
+			fmt.Fprintf(out, "kept project %s, its volume is not mounted\n", s.Home(ui.Clean(state.dir)))
 		case state.unread:
-			fmt.Fprintf(out, "kept project %s, oku cannot read its folder\n", s.Home(state.dir))
+			fmt.Fprintf(out, "kept project %s, oku cannot read its folder\n", s.Home(ui.Clean(state.dir)))
 		case state.dir == "":
 			unknown++
 		}

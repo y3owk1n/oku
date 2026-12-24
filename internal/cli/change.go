@@ -370,9 +370,11 @@ func (e env) describe(cmd *cobra.Command, c change, plan exposePlan) error {
 	s := ui.For(out)
 
 	for _, w := range all {
-		fmt.Fprintln(out, s.Would(s.Homes(w.String())))
+		fmt.Fprintln(out, s.Would(s.Homes(ui.Line(w.String()))))
 
 		for _, line := range w.Diff {
+			line = ui.Clean(line)
+
 			switch line[0] {
 			case '+':
 				fmt.Fprintln(out, s.Good("    "+line))

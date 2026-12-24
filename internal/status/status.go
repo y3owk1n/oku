@@ -153,6 +153,8 @@ func begin(ctx context.Context, idle bool, format string, args ...any) func() {
 		text = own.label + ": " + text
 	}
 
+	text = ui.Line(text)
+
 	stop := r.start(text, own.key, idle)
 
 	return func() {

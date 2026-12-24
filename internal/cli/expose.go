@@ -190,7 +190,7 @@ func (e env) planExposed(
 			warn(notice, "left unchanged, because system scope needs administrator rights:")
 		}
 
-		fmt.Fprint(notice, strings.Join(pending, ""))
+		printf(notice, "%s", strings.Join(pending, ""))
 
 		if system && !yes {
 			system = confirm(cmd.InOrStdin(), notice, "continue?")

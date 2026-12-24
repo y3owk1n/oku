@@ -269,13 +269,13 @@ func newGCRun(cmd *cobra.Command, e env, dryRun bool) *gcRun {
 	// A removal gets a minus and the closing line a check. A dry run changes
 	// nothing, so each of its lines gets a tilde.
 	g := &gcRun{
-		e: e, ctx: cmd.Context(), out: out, dryRun: dryRun, verb: "removed", gone: s.Gone, done: s.Done,
+		e: e, ctx: cmd.Context(), out: out, dryRun: dryRun, verb: "removed", gone: printed(s.Gone), done: printed(s.Done),
 		report: gcReport{
 			Projects: []string{}, Generations: []gcGeneration{}, StorePaths: []gcPath{}, Temporary: []gcPath{},
 		},
 	}
 	if dryRun {
-		g.verb, g.gone, g.done = "would remove", s.Would, s.Would
+		g.verb, g.gone, g.done = "would remove", printed(s.Would), printed(s.Would)
 	}
 
 	// --json prints the report at the end in place of a line per item.
@@ -284,6 +284,12 @@ func newGCRun(cmd *cobra.Command, e env, dryRun bool) *gcRun {
 	}
 
 	return g
+}
+
+// printed runs ui.Line before style, since a store path holds the version that a
+// manifest or a release named.
+func printed(style func(string) string) func(string) string {
+	return func(text string) string { return style(ui.Line(text)) }
 }
 
 // projects removes the profile of each project whose folder is gone. gc then frees

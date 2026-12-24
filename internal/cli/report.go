@@ -15,7 +15,7 @@ import (
 // it starts with a glyph, and the lines after the first are indented under it.
 func warn(w io.Writer, format string, args ...any) {
 	s := ui.For(w)
-	text := fmt.Sprintf(format, args...)
+	text := ui.Clean(fmt.Sprintf(format, args...))
 
 	if s.On() {
 		text = s.Wrap(s.Note()+" "+strings.ReplaceAll(s.Code(s.Homes(text)), "\n", "\n  "), 2)
@@ -24,18 +24,24 @@ func warn(w io.Writer, format string, args ...any) {
 	fmt.Fprintln(w, text)
 }
 
+// printf prints plain text with ui.Clean. Print the text of a package or a list
+// with printf, warn, finished, removed, hint or a ui.Table.
+func printf(w io.Writer, format string, args ...any) {
+	fmt.Fprint(w, ui.Clean(fmt.Sprintf(format, args...)))
+}
+
 // finished prints a line for something a command did, with a check in front
 // on a terminal.
 func finished(w io.Writer, format string, args ...any) {
 	s := ui.For(w)
-	fmt.Fprintln(w, s.Done(s.Homes(fmt.Sprintf(format, args...))))
+	fmt.Fprintln(w, s.Done(s.Homes(ui.Line(fmt.Sprintf(format, args...)))))
 }
 
 // removed prints a line for something a command took away, with a minus in
 // front on a terminal.
 func removed(w io.Writer, format string, args ...any) {
 	s := ui.For(w)
-	fmt.Fprintln(w, s.Gone(s.Homes(fmt.Sprintf(format, args...))))
+	fmt.Fprintln(w, s.Gone(s.Homes(ui.Line(fmt.Sprintf(format, args...)))))
 }
 
 // reportNarrowed says which platforms the package has no artifact or build
@@ -77,7 +83,7 @@ func reportCache(w io.Writer, got install.Result) {
 	}
 
 	for _, name := range got.Substituted {
-		fmt.Fprintf(w, "%s came from a cache, nothing was built\n", name)
+		printf(w, "%s came from a cache, nothing was built\n", name)
 	}
 }
 
@@ -91,7 +97,7 @@ func reportInferred(w io.Writer, got install.Result, verbose bool) {
 	why, _ := inferredWhy(got)
 
 	if verbose {
-		fmt.Fprintf(w, "%s %s:\n\n%s\n", got.Lock.Ref, why, got.Inferred)
+		printf(w, "%s %s:\n\n%s\n", got.Lock.Ref, why, got.Inferred)
 	} else {
 		warn(w, "%s %s, --verbose prints it", got.Lock.Ref, why)
 	}

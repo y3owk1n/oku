@@ -83,8 +83,9 @@ func Render(shell string, change Change) (string, error) {
 	var b strings.Builder
 
 	quote := quoter(shell)
-	export, unset, hint := "export %s=%s\n", "unset %s\n", "echo %s >&2\n"
+	export, unset, hint := "export %s=%s\n", "unset %s\n", "printf '%%s\\n' %s >&2\n"
 
+	// The echo of zsh would turn an escaped \x1b back into the character.
 	switch shell {
 	case "fish":
 		export, unset = "set -gx %s %s\n", "set -e %s\n"

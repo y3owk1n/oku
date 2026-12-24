@@ -117,7 +117,7 @@ func runUninstall(
 			note = s.Warn(" (needs administrator rights)")
 		}
 
-		fmt.Fprintf(out, "  %-19s %s%s\n", item.Kind, s.Home(item.Target), note)
+		fmt.Fprintf(out, "  %-19s %s%s\n", item.Kind, s.Home(ui.Clean(item.Target)), note)
 	}
 
 	if len(kept) > 0 {

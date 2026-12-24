@@ -493,12 +493,14 @@ tree 2.3.2 builds from source and runs these commands on your machine:
 - An artifact whose completions a command generates runs the download, so it
   asks `run it?`, and `oku.lock` records `commands = true`.
 - A step marked `(wants network)` in the prompt gets the network.
-- oku prints a control character in a package's text as `\x1b` and the like,
-  in the prompt, in `oku add --dry-run`, in `oku info`, in search results and in errors.
+- oku prints a control character in the text of a package, a list or `oku.lock`
+  as `\x1b` and the like, in its prompts, tables, progress lines, warnings and
+  errors, and in the hint of the shell hook. It prints a newline in a name as `\n`.
   It also prints a character with no width as `\u200b` and the like, and a
   character that changes the direction of the text.
   A manifest cannot hide part of a command it asks you to approve, move the
-  cursor over the prompt, or write to your terminal's clipboard.
+  cursor over the prompt, or write to your terminal's clipboard. oku prints
+  the exact text in output that a program reads, such as `--json` and `oku env`.
 - A package from a trusted cache needs no approval for its commands, because
   oku runs none of them. It still asks for its `[env]`.
 

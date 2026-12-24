@@ -21,7 +21,7 @@ import (
 func (e env) listReviewer(cmd *cobra.Command, opts Options, yes bool) listReview {
 	return func(r ref.Ref, before, after []byte) error {
 		if yes {
-			fmt.Fprintf(cmd.ErrOrStderr(), "--yes took the changed included list %s\n", r)
+			printf(cmd.ErrOrStderr(), "--yes took the changed included list %s\n", r)
 
 			return nil
 		}
@@ -29,7 +29,7 @@ func (e env) listReviewer(cmd *cobra.Command, opts Options, yes bool) listReview
 		defer status.Pause(cmd.Context())()
 
 		terminal := cmd.ErrOrStderr()
-		fmt.Fprintf(terminal, "the included list %s changed since oku.lock was written:\n", r)
+		printf(terminal, "the included list %s changed since oku.lock was written:\n", r)
 		writeListDiff(terminal, before, after)
 
 		if !interactive(cmd, opts) {
@@ -92,14 +92,14 @@ func writeListDiff(w io.Writer, before, after []byte) {
 		}
 
 		if table != shown {
-			fmt.Fprintln(w, s.Dim("  "+table))
+			fmt.Fprintln(w, s.Dim("  "+ui.Clean(table)))
 			shown = table
 		}
 
 		if d.op == '+' {
-			fmt.Fprintln(w, s.Good("  + "+d.line))
+			fmt.Fprintln(w, s.Good("  + "+ui.Clean(d.line)))
 		} else {
-			fmt.Fprintln(w, s.Bad("  - "+d.line))
+			fmt.Fprintln(w, s.Bad("  - "+ui.Clean(d.line)))
 		}
 	}
 }

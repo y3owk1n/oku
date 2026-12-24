@@ -18,6 +18,7 @@ import (
 	"github.com/y3owk1n/oku/internal/list"
 	"github.com/y3owk1n/oku/internal/shellhook"
 	"github.com/y3owk1n/oku/internal/trust"
+	"github.com/y3owk1n/oku/internal/ui"
 )
 
 func newHookCmd(opts Options) *cobra.Command {
@@ -118,7 +119,7 @@ as null, and a .env file leaves it out.`,
 
 			final, _, _, problems := e.dirEnv(project, readHookState())
 			for _, problem := range problems {
-				fmt.Fprintln(cmd.ErrOrStderr(), "oku: "+problem)
+				printf(cmd.ErrOrStderr(), "oku: %s\n", problem)
 			}
 
 			if wantJSON(cmd) {
@@ -252,7 +253,7 @@ func (e env) hookChange(project string) shellhook.Change {
 	// A hint is shown once, until the directory or the reason changes.
 	hint := ""
 	if len(problems) > 0 {
-		hint = "oku: " + strings.Join(problems, "\noku: ")
+		hint = ui.Clean("oku: " + strings.Join(problems, "\noku: "))
 	}
 
 	if hint != os.Getenv(shellhook.StateHint) {
@@ -480,11 +481,11 @@ func setAllowed(cmd *cobra.Command, opts Options, args []string, allow bool) err
 	}
 
 	for _, path := range tracked {
-		fmt.Fprintf(cmd.OutOrStdout(), "  git tracks %s, so a change to it needs a new allow\n", path)
+		printf(cmd.OutOrStdout(), "  git tracks %s, so a change to it needs a new allow\n", path)
 	}
 
 	for _, u := range record.Untracked {
-		fmt.Fprintf(cmd.OutOrStdout(), "  git does not track %s, so it is yours to change\n", u.Path)
+		printf(cmd.OutOrStdout(), "  git does not track %s, so it is yours to change\n", u.Path)
 	}
 
 	return nil

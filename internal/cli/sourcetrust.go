@@ -17,6 +17,7 @@ import (
 	"github.com/y3owk1n/oku/internal/source"
 	"github.com/y3owk1n/oku/internal/status"
 	"github.com/y3owk1n/oku/internal/trust"
+	"github.com/y3owk1n/oku/internal/ui"
 )
 
 // untrustedError reports a project that names origins the user has not
@@ -54,11 +55,11 @@ func (u untrustedError) list() string {
 	var b strings.Builder
 
 	for _, origin := range slices.Sorted(maps.Keys(u.origins)) {
-		fmt.Fprintf(&b, "  %s for %s\n", origin, strings.Join(u.origins[origin], ", "))
+		fmt.Fprintf(&b, "  %s for %s\n", ui.Line(origin), ui.Line(strings.Join(u.origins[origin], ", ")))
 
 		for _, what := range u.origins[origin] {
 			if from := u.downloads[what]; len(from) > 0 {
-				fmt.Fprintf(&b, "    %s downloads from %s\n", what, strings.Join(from, ", "))
+				fmt.Fprintf(&b, "    %s downloads from %s\n", ui.Line(what), ui.Line(strings.Join(from, ", ")))
 			}
 		}
 	}
@@ -218,7 +219,7 @@ func (e env) trustProject(cmd *cobra.Command, opts Options, yes bool) error {
 		defer status.Pause(cmd.Context())()
 
 		terminal := cmd.ErrOrStderr()
-		fmt.Fprintf(terminal, "%s installs from sources you have not trusted:\n%s", e.Project, found.list())
+		printf(terminal, "%s installs from sources you have not trusted:\n%s", e.Project, found.list())
 
 		if !confirm(cmd.InOrStdin(), terminal, "trust them?") {
 			return errors.New("not trusted, nothing was installed")
@@ -349,14 +350,14 @@ func (e env) recordTrust(cmd *cobra.Command, found *untrustedError) error {
 	}
 
 	for _, origin := range slices.Sorted(maps.Keys(found.origins)) {
-		finished(cmd.ErrOrStderr(), "trusted %s", origin)
+		finished(cmd.ErrOrStderr(), "trusted %s", ui.Line(origin))
 	}
 
 	for _, text := range found.texts {
 		finished(cmd.ErrOrStderr(), "trusted the manifest that oku.lock holds for %s", printable(text.name))
 
 		for _, why := range text.why {
-			fmt.Fprintf(cmd.ErrOrStderr(), "  %s %s\n", printable(text.name), why)
+			printf(cmd.ErrOrStderr(), "  %s %s\n", printable(text.name), why)
 		}
 	}
 

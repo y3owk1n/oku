@@ -488,24 +488,24 @@ func (p planned) pairs(s ui.Style) [][2]string {
 	}
 
 	// Everything but oku's own words comes from the manifest or its source.
-	c := ui.Clean
+	c := ui.Line
 	list := func(items []string) string { return c(strings.Join(items, ", ")) }
 
 	return [][2]string{
-		{"name", s.Bold(p.Name)},
-		{"version", p.Version},
+		{"name", s.Bold(c(p.Name))},
+		{"version", c(p.Version)},
 		{"about", c(p.Description)},
 		{"homepage", c(p.Homepage)},
 		{"license", c(p.License)},
-		{"ref", s.Home(p.Ref)},
-		{"manifest", manifestRow},
-		{"commit", commit},
+		{"ref", s.Home(c(p.Ref))},
+		{"manifest", c(manifestRow)},
+		{"commit", c(commit)},
 		{"asset", c(p.Asset)},
 		{"also fits", list(p.OtherAssets)},
 		{"install", install},
 		{source, c(p.URL)},
 		{"verify", c(p.Verify)},
-		{"signed", signed},
+		{"signed", c(signed)},
 		{"commands", commands},
 		{"needs", list(p.Needs)},
 		{"build deps", list(p.BuildDeps)},
@@ -517,7 +517,7 @@ func (p planned) pairs(s ui.Style) [][2]string {
 		{"services", list(p.Services)},
 		{"env", list(p.Env)},
 		{"platforms", list(p.Platforms)},
-		{"installed", installed},
-		{"list", s.Home(p.List)},
+		{"installed", c(installed)},
+		{"list", s.Home(c(p.List))},
 	}
 }
