@@ -158,6 +158,39 @@ func (s *Store) share(path string, known map[string]string) (int64, error) {
 	return saved, nil
 }
 
+// CanShare reports whether two identical files in the store end up as one copy
+// on disk. It writes two files, shares them as an install does, and deletes them.
+func (s *Store) CanShare() (bool, error) {
+	dir, err := os.MkdirTemp(s.dir, ".can-share-*")
+	if err != nil {
+		return false, fmt.Errorf("write to the store: %w", err)
+	}
+	defer os.RemoveAll(dir)
+
+	probe := &Store{dir: dir}
+
+	var saved int64
+
+	for _, name := range []string{"a", "b"} {
+		path := filepath.Join(dir, name)
+
+		err := os.Mkdir(path, 0o755)
+		if err == nil {
+			err = os.WriteFile(filepath.Join(path, "file"), make([]byte, shareMin), 0o644)
+		}
+
+		if err != nil {
+			return false, fmt.Errorf("write to the store: %w", err)
+		}
+
+		if saved, err = probe.share(path, nil); err != nil {
+			return false, err
+		}
+	}
+
+	return saved > 0, nil
+}
+
 // Unshared returns the store paths with a file large enough to share that have
 // not been through Share, or whose record is empty.
 func (s *Store) Unshared() ([]string, error) {

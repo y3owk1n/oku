@@ -1582,8 +1582,9 @@ oku doctor
 ```
 
 Checks this machine's setup and says what to fix. It reads local files only,
-prints one line per check, and exits with `1` when it found a problem. With
-none it ends with `no problems found`.
+and writes test files in the store that it deletes again. It prints one line per
+check, and exits with `1` when it found a problem. With none it ends with
+`no problems found`.
 
 ```
 $ oku doctor
@@ -1593,6 +1594,7 @@ ok       the shell hook line is in /home/you/.zshrc: [ -x "$HOME/.local/bin/oku"
 ok       /home/you/.local/share/oku/profiles/global/current/bin is on PATH
 problem  /usr/bin/rg runs in place of oku's rg, because /usr/bin is earlier on PATH. Put /home/you/.local/share/oku/profiles/global/current/bin before it, or remove the other copy
 ok       every link in 3 profiles points at a file in the store
+ok       packages share their identical files
 oku: doctor found 1 problem
 ```
 
@@ -1603,6 +1605,8 @@ oku: doctor found 1 problem
 | Shell hook | Never. Without a hook line in a startup file you get a `note` with the line to add. |
 | `PATH` | The global profile's `bin` is not on `PATH`, or a program earlier on `PATH` has the name of an oku program. Several hidden programs are one line, because the fix is one change to `PATH`. |
 | Profiles | A package's store path is missing, or a link in a profile's `bin` points at nothing. `oku sync` installs a missing package again. |
+| Shared files | Never. You get a `note` when two identical test files in the store do not end up as [one copy on disk](paths.md#the-store), or when store paths from an older oku still wait for `oku gc` to share their files. |
+| Old store paths | Never. You get a `note` when 50 store paths or more, and over half of all, are ones that `oku gc` deletes. You also get one when only old generations use that many and [`config.toml`](oku-toml.md#configtoml) has no `[gc]`. |
 | Secrets | The list has secrets and the age key file is missing, or a secret is a sops file and `sops` is neither in the list nor on `PATH`. |
 | Unfinished change | A change stopped halfway and oku has not put the machine back. `oku sync` does that first. |
 | Host requirements | The machine lacks an entry of [`[host]`](oku-toml.md#host) in the active generation. An entry oku cannot check here is a `note`. |

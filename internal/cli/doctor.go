@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"github.com/y3owk1n/oku/internal/profile"
 	"github.com/y3owk1n/oku/internal/sandbox"
 	"github.com/y3owk1n/oku/internal/secret"
+	"github.com/y3owk1n/oku/internal/status"
 	"github.com/y3owk1n/oku/internal/store"
 	"github.com/y3owk1n/oku/internal/ui"
 )
@@ -24,8 +26,9 @@ func newDoctorCmd(opts Options) *cobra.Command {
 		Short: "Check this machine's oku setup and say what to fix",
 		Long: `Check this machine's oku setup and say what to fix.
 
-doctor reads local files only. It prints one line per check, and exits with
-code 1 when a check found a problem.`,
+doctor reads local files only, and writes test files in the store that it deletes
+again. It prints one line per check, and exits with code 1 when a check found a
+problem.`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runDoctor(cmd, opts)
@@ -78,6 +81,10 @@ func runDoctor(cmd *cobra.Command, opts Options) error {
 	}
 
 	if err := checkProfiles(r, e); err != nil {
+		return err
+	}
+
+	if err := checkDisk(cmd.Context(), r, e); err != nil {
 		return err
 	}
 
@@ -241,6 +248,99 @@ func checkStore(r *report, e env) {
 
 	probe.Close()
 	os.Remove(probe.Name())
+}
+
+// manyPaths is the smallest number of old store paths that doctor notes. doctor
+// counts them, since adding up the sizes of a big store takes over a minute.
+const manyPaths = 50
+
+// checkDisk notes what makes the store larger than it has to be: identical files
+// that oku keeps twice, and store paths that oku gc would delete.
+func checkDisk(ctx context.Context, r *report, e env) error {
+	defer status.Idle(ctx, "checking what the store holds")()
+
+	var (
+		all      []string
+		unshared int
+	)
+
+	for _, st := range e.stores() {
+		entries, err := os.ReadDir(st.Dir())
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+
+		if err != nil {
+			return fmt.Errorf("read store: %w", err)
+		}
+
+		for _, entry := range entries {
+			if entry.IsDir() && !strings.HasPrefix(entry.Name(), ".") {
+				all = append(all, filepath.Join(st.Dir(), entry.Name()))
+			}
+		}
+
+		paths, err := st.Unshared()
+		if err != nil {
+			return err
+		}
+
+		unshared += len(paths)
+	}
+
+	if len(all) == 0 {
+		return nil
+	}
+
+	shares, err := e.store().CanShare()
+
+	switch {
+	case err != nil:
+		r.note("oku cannot tell whether packages share their identical files: %v", err)
+	case !shares:
+		r.note("packages do not share their identical files, so the store keeps each copy. " +
+			"The filesystem has neither clones nor hard links, or oku has a bug")
+	case unshared > 0:
+		r.note("%s from an older oku can share identical files. Run `oku gc` to do that", count(unshared, "store path"))
+	default:
+		r.ok("packages share their identical files")
+	}
+
+	profiles, err := profile.All(e.data)
+	if err != nil {
+		return err
+	}
+
+	roots, err := e.liveRoots(profiles)
+	if err != nil {
+		return err
+	}
+
+	held, ruled, err := e.holdersAfterGC(profiles, roots)
+	if err != nil {
+		return err
+	}
+
+	unused, old := 0, 0
+
+	for _, path := range all {
+		switch h := held[path]; {
+		case h == nil:
+			unused++
+		case !h.active:
+			old++
+		}
+	}
+
+	switch {
+	case unused >= manyPaths && unused > len(all)/2:
+		r.note("`oku gc` deletes %d of the %d store paths. No generation that oku keeps uses them", unused, len(all))
+	case !ruled && old >= manyPaths && old > len(all)/2:
+		r.note("only old generations use %d of the %d store paths. `oku gc --older-than 30d` deletes the generations "+
+			"from before the last 30 days, and `oku du` shows the sizes", old, len(all))
+	}
+
+	return nil
 }
 
 func checkSandbox(r *report) {
