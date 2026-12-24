@@ -77,7 +77,8 @@ func (u untrustedError) list() string {
 
 // untrusted returns what the project installs from and the user has not
 // trusted, or nil. It holds the origins that the project's own oku.toml names
-// in its packages, includes and runtimes, each with the entries that name it.
+// in its packages, includes and runtimes, or in a file they name, each with the
+// entries that name it.
 // It also holds the manifests in oku.lock that do not come from their refs. The
 // global list is the user's own. What a trusted ref names in turn, such as a
 // dep or an include of an include, is trusted with it.
@@ -107,35 +108,14 @@ func (e env) untrusted() (*untrustedError, error) {
 	}
 
 	found := untrustedError{project: e.Project, origins: map[string][]string{}, downloads: map[string][]string{}}
-	check := func(what, s string) error {
-		r, err := ref.ParseIn(e.Project, s)
-		if err != nil {
-			return fmt.Errorf("%s: %w", what, err)
-		}
 
-		if origin := r.Origin(); origin != "" && !trusted(origin) && !trusted(r.Repo()) {
-			found.origins[origin] = append(found.origins[origin], what)
+	err = eachOrigin(own, e.Project, func(what string, o origin) {
+		if o.name != "" && !trusted(o.name) && !trusted(o.repo) && !slices.Contains(found.origins[o.name], what) {
+			found.origins[o.name] = append(found.origins[o.name], what)
 		}
-
-		return nil
-	}
-
-	for _, name := range slices.Sorted(maps.Keys(own.Packages)) {
-		if err := check(name, own.Packages[name].Ref); err != nil {
-			return nil, err
-		}
-	}
-
-	for _, include := range own.Include {
-		if err := check("include "+include.Ref, include.Ref); err != nil {
-			return nil, err
-		}
-	}
-
-	for _, name := range slices.Sorted(maps.Keys(own.Runtimes)) {
-		if err := check("runtime "+name, own.Runtimes[name].Ref); err != nil {
-			return nil, err
-		}
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	for _, text := range texts {
@@ -251,10 +231,11 @@ func (e env) trustProject(cmd *cobra.Command, opts Options, yes bool) error {
 // publishers names who serves the downloads that p pins for this machine, or
 // for every platform when it pins none for this one, leaving out the ones that
 // origin already names. A registry's package downloads from the registry, which
-// says nothing more than origin does.
+// says nothing more than origin does. oku reads the sources of a manifest file
+// from the file.
 func publishers(p lock.Package, origin string) []string {
 	r, err := ref.Parse(p.Ref)
-	if err != nil || r.Kind == ref.NPM || r.Kind == ref.PyPI || r.Kind == ref.Cargo || r.Kind == ref.Go {
+	if err != nil || r.Kind == ref.File || r.Kind == ref.NPM || r.Kind == ref.PyPI || r.Kind == ref.Cargo || r.Kind == ref.Go {
 		return nil
 	}
 
@@ -280,7 +261,7 @@ func publishers(p lock.Package, origin string) []string {
 // owner, says who published a file there.
 var sharedHosts = []string{
 	"github.com", "gitlab.com", "codeberg.org", "bitbucket.org",
-	"storage.googleapis.com", "sourceforge.net", "downloads.sourceforge.net",
+	"storage.googleapis.com", "s3.amazonaws.com", "sourceforge.net", "downloads.sourceforge.net",
 }
 
 // publisher is who serves the file at rawURL: the host, or on a shared host the
@@ -293,6 +274,12 @@ func publisher(rawURL string) string {
 	}
 
 	host := strings.ToLower(u.Hostname())
+
+	// GitHub serves the files and the archives of a repo from hosts of their own.
+	if host == "raw.githubusercontent.com" || host == "codeload.github.com" {
+		host = "github.com"
+	}
+
 	if !slices.Contains(sharedHosts, host) {
 		return host
 	}
@@ -330,14 +317,24 @@ func sameOwner(origin, publisher string) bool {
 	return strings.EqualFold(owner, publisher)
 }
 
-// trustTyped trusts the origin of a ref the user typed.
+// trustTyped trusts the origin of a ref the user typed. In a project that is
+// each source a manifest file names, which oku would ask about later.
 func (e env) trustTyped(r ref.Ref) error {
 	sources, err := trust.ReadSources(e.data)
 	if err != nil {
 		return err
 	}
 
-	return sources.Add(r.Origin())
+	if r.Kind != ref.File || e.Project == "" {
+		return sources.Add(r.Origin())
+	}
+
+	var names []string
+	for _, o := range originsOf(r) {
+		names = append(names, o.name)
+	}
+
+	return sources.Add(names...)
 }
 
 // recordTrust saves everything in found as trusted and says so.

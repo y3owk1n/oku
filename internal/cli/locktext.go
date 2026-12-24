@@ -15,7 +15,6 @@ import (
 
 	"github.com/y3owk1n/oku/internal/forge"
 	"github.com/y3owk1n/oku/internal/infer"
-	"github.com/y3owk1n/oku/internal/install"
 	"github.com/y3owk1n/oku/internal/list"
 	"github.com/y3owk1n/oku/internal/lock"
 	"github.com/y3owk1n/oku/internal/manifest"
@@ -69,15 +68,27 @@ func (e env) foreignTexts(own *list.List, locked *lock.Lock, trusted func(string
 		}
 	}
 
-	trustedDep := func(r ref.Ref) bool {
-		return r.Origin() == "" || runtimes[r.String()] || trusted(r.Origin()) || trusted(r.Repo())
+	untrusted := func(r ref.Ref) []string {
+		if runtimes[r.String()] {
+			return nil
+		}
+
+		var names []string
+
+		for _, o := range originsOf(r) {
+			if !trusted(o.name) && !trusted(o.repo) {
+				names = append(names, o.name)
+			}
+		}
+
+		return names
 	}
 
 	var read func(name string, p lock.Package)
 
 	read = func(name string, p lock.Package) {
 		if p.Inferred && p.Manifest != "" {
-			if why := foreign(e.Project, p, trustedDep); len(why) > 0 {
+			if why := foreign(e.Project, p, untrusted); len(why) > 0 {
 				found = append(found, lockedText{name: name, ref: p.Ref, key: textKey(p.Ref, p.Manifest), why: why})
 			}
 		}
@@ -103,7 +114,7 @@ func textKey(ref, text string) string {
 }
 
 // foreign says what in the inferred manifest of p does not come from its ref.
-func foreign(project string, p lock.Package, trustedDep func(ref.Ref) bool) []string {
+func foreign(project string, p lock.Package, untrusted func(ref.Ref) []string) []string {
 	r, err := ref.ParseIn(project, p.Ref)
 	if err != nil {
 		return []string{"has the ref " + printable(p.Ref) + ", which oku cannot read"}
@@ -122,42 +133,31 @@ func foreign(project string, p lock.Package, trustedDep func(ref.Ref) bool) []st
 		}
 	}
 
-	urls := install.DownloadURLs(m)
-	for _, repo := range install.GitRepos(m) {
-		urls = append(urls, *repo)
-	}
-
-	versions := []manifest.Version{m.Version}
-	for _, a := range m.Artifacts {
-		if a.Version != nil {
-			versions = append(versions, *a.Version)
-		}
-	}
-
-	for _, v := range versions {
-		switch place, isURL := versionPlace(v); {
-		case isURL:
-			urls = append(urls, place)
-		case place != "" && !strings.HasPrefix(registries[r.Kind]+r.Location+"/", place+"/"):
+	for _, v := range versionsOf(m) {
+		place, isURL := versionPlace(v)
+		if place != "" && !isURL && !strings.HasPrefix(registries[r.Kind]+r.Location+"/", place+"/") {
 			add("downloads from " + place)
 		}
 	}
 
-	for _, u := range urls {
+	for _, u := range placesOf(m) {
 		if !serves(r, u) {
 			add("downloads from " + placeOf(r, u))
 		}
 	}
 
-	deps := m.Runtime.Deps
-	if m.Build != nil {
-		deps = slices.Concat(deps, m.Build.Deps)
-	}
-
-	for _, d := range deps {
+	for _, d := range depsOf(m) {
 		at, err := ref.ParseIn(project, d.Ref)
-		if err != nil || at.Origin() != r.Origin() && !trustedDep(at) {
+		if err != nil {
 			add("downloads from " + d.Ref)
+
+			continue
+		}
+
+		for _, name := range untrusted(at) {
+			if name != r.Origin() {
+				add("downloads from " + name)
+			}
 		}
 	}
 
