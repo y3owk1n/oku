@@ -341,10 +341,16 @@ the manifest:
 | `https://example.com/x.toml`, `git+https://example.com/x` | the host, `example.com` |
 | `npm:@scope/name` | the scope, `npm:@scope` |
 | `npm:name`, `pypi:`, `cargo:`, `go:`, `cask:`, `scoop:`, `aqua:`, `winget:` | the package, such as `pypi:ruff` |
-| a path on this machine, `localhost` or `127.0.0.1` | yours, and needs no trust |
+| a manifest or a list file in the project | each source that the file names |
+| `localhost` or `127.0.0.1` | yours, and needs no trust |
 
 oku checks the packages, includes and `[runtimes]` of the project's own
-`oku.toml`:
+`oku.toml`. A file such as `./packages/tool.toml` came with the project too, so
+oku checks each source that the file names. That covers downloads, checksum
+files, version sources, git repos, registry packages and deps. oku also checks
+each manifest and list file that such a file names. A download from
+`github.com/acme` counts as `github:acme`. A download from npm, PyPI, crates.io
+or the Go module proxy counts as its package.
 
 - On a terminal, `sync`, `update` and `add` name the sources you have not
   trusted and ask once.
@@ -402,7 +408,8 @@ oku also stops when a repo rewrote its history and dropped the pinned commit.
 
 You trust a source without being asked when you:
 
-- type it, as in `oku add github:acme/tool`
+- type it, as in `oku add github:acme/tool`. `oku add ./tool.toml` trusts each
+  source that the file names
 - list it in `[trust] sources` in `config.toml`, as the owner such as
   `"github:acme"` or as one repo such as `"github:acme/tool"`
 

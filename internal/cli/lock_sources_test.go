@@ -241,7 +241,7 @@ func TestB612ARuntimeOfTheUsersConfigNeedsNoQuestion(t *testing.T) {
 		"bin = [{ name = \"tool\", run = \"{{dep.node.prefix}}/bin/node\", args = [\"{{pkg}}/cli.js\"] }]\n"
 
 	m := lockedProject(t, "npm:tool", text, "npm:tool")
-	if _, err := m.run(t, "", "sync"); err == nil || !strings.Contains(err.Error(), "tool downloads from github:acme/node") {
+	if _, err := m.run(t, "", "sync"); err == nil || !strings.Contains(err.Error(), "tool downloads from github:acme") {
 		t.Fatalf("want a question for a runtime that nobody here named, got %v", err)
 	}
 
