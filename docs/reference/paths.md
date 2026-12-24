@@ -29,7 +29,7 @@ export XDG_CACHE_HOME=/tmp/oku-try/cache
 <config>/oku/
   oku.toml                     your list, see oku-toml.md
   oku.lock                     what oku resolved, see lock.md
-  config.toml                  sources, caches, trusted keys, runtimes, store_root
+  config.toml                  sources, caches, trusted keys, runtimes, gc, store_root
   signing.key                  the secret key of "oku cache push", after "oku key generate"
 
 <data>/oku/

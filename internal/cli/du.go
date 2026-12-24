@@ -51,7 +51,18 @@ the apps and fonts it copied out of the store, and the rest of its data.
 				return err
 			}
 
-			holders, err := e.storeHolders(profiles, nil, roots)
+			// The areas say what gc frees, so holders skips the generations gc deletes.
+			var (
+				holders map[string]*holders
+				ruled   bool
+			)
+
+			if packages {
+				holders, err = e.storeHolders(profiles, nil, roots)
+			} else {
+				holders, ruled, err = e.holdersAfterGC(profiles, roots)
+			}
+
 			if err != nil {
 				return err
 			}
@@ -74,7 +85,7 @@ the apps and fonts it copied out of the store, and the rest of its data.
 				return e.duPackages(cmd, paths)
 			}
 
-			// What gc --cache deletes, with every generation kept.
+			// What gc --cache deletes.
 			used := map[string]bool{}
 			for path := range holders {
 				used[path] = true
@@ -94,7 +105,7 @@ the apps and fonts it copied out of the store, and the rest of its data.
 
 			maps.Copy(stale, answers)
 
-			return e.duAreas(cmd, areas, paths, stale)
+			return e.duAreas(cmd, areas, paths, stale, ruled)
 		},
 	}
 
@@ -179,6 +190,41 @@ func (e env) storeHolders(
 	}
 
 	return found, nil
+}
+
+// holdersAfterGC is storeHolders without the generations that a plain gc
+// deletes. It also reports whether [gc] in config.toml deletes old ones.
+func (e env) holdersAfterGC(
+	profiles []*profile.Profile,
+	roots []string,
+) (map[string]*holders, bool, error) {
+	states, err := e.projectStates(profiles)
+	if err != nil {
+		return nil, false, err
+	}
+
+	profiles = slices.DeleteFunc(slices.Clone(profiles), func(prof *profile.Profile) bool {
+		return slices.ContainsFunc(states, func(s projectState) bool { return s.prof == prof && s.gone != "" })
+	})
+
+	r, rule, err := e.retention()
+	if err != nil {
+		return nil, false, err
+	}
+
+	pruned := map[*profile.Profile][]int{}
+
+	if rule != "" {
+		for _, prof := range profiles {
+			if pruned[prof], err = prof.Prune(r, true); err != nil {
+				return nil, false, err
+			}
+		}
+	}
+
+	found, err := e.storeHolders(profiles, pruned, roots)
+
+	return found, rule != "", err
 }
 
 // storePath is one directory in a store, with its size and what keeps it.
@@ -398,9 +444,17 @@ func (e env) measureAreas(
 
 // duAreas prints one row per area, the total, and what gc and gc --cache give
 // back. stale holds the cached files that gc --cache deletes beside what gc
-// does.
-func (e env) duAreas(cmd *cobra.Command, areas []area, paths []storePath, stale map[string]int64) error {
+// does. ruled reports that [gc] in config.toml deletes old generations.
+func (e env) duAreas(
+	cmd *cobra.Command,
+	areas []area,
+	paths []storePath,
+	stale map[string]int64,
+	ruled bool,
+) error {
 	var total, frees, staleBytes int64
+
+	old := false
 
 	for _, n := range stale {
 		staleBytes += n
@@ -418,6 +472,8 @@ func (e env) duAreas(cmd *cobra.Command, areas []area, paths []storePath, stale 
 		if p.unused {
 			frees += p.frees
 		}
+
+		old = old || p.holders != nil && !p.holders.active
 	}
 
 	if wantJSON(cmd) {
@@ -475,6 +531,11 @@ func (e env) duAreas(cmd *cobra.Command, areas []area, paths []storePath, stale 
 
 	if len(next) > 0 {
 		hint(out, strings.Join(next, ", and "))
+	}
+
+	if old && !ruled {
+		hint(out, "`oku gc --older-than 30d` also deletes the generations from before the last 30 days, "+
+			"and the packages that only they use")
 	}
 
 	return nil

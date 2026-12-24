@@ -64,6 +64,25 @@ func TestB344DuSizesEachAreaAndWhatGCFrees(t *testing.T) {
 	}
 }
 
+func TestB344DuCountsTheProjectsThatGCRemoves(t *testing.T) {
+	m := newMachine(t)
+	project := filepath.Join(m.fixtures, "project")
+	m.projectWith(t, project, "gone")
+	must(t, removeAll(project))
+
+	var du struct {
+		GCFrees int64 `json:"gc_frees"`
+	}
+	must(t, json.Unmarshal([]byte(m.stdout(t, "du", "--json")), &du))
+
+	out, err := m.run(t, "", "gc")
+	must(t, err)
+
+	if du.GCFrees == 0 || !strings.Contains(out, "freed "+status.Size(du.GCFrees)) {
+		t.Fatalf("du says gc frees %s:\n%s", status.Size(du.GCFrees), out)
+	}
+}
+
 func TestB380DuSaysAClonedAppSharesTheStoresBlocks(t *testing.T) {
 	m := newMachine(t)
 

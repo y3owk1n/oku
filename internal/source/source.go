@@ -51,6 +51,18 @@ type Config struct {
 	Network Network `toml:"network,omitempty"`
 	// Trust names the origins whose refs a project may install.
 	Trust Trust `toml:"trust,omitempty"`
+	// GC says which old generations oku gc deletes.
+	GC GC `toml:"gc,omitempty"`
+}
+
+// GC is the [gc] table of config.toml. With neither key, oku gc deletes no
+// generation. With both, a generation stays when either keeps it.
+type GC struct {
+	// Keep is the number of newest generations of each profile to keep.
+	Keep *int `toml:"keep,omitempty"`
+	// OlderThan is an age such as "30d". oku gc deletes older generations, except
+	// the one that was active then.
+	OlderThan *string `toml:"older_than,omitempty"`
 }
 
 // Network is the [network] table of config.toml.
@@ -133,6 +145,23 @@ func Read(path string) (*Config, error) {
 			if err := netpolicy.ValidPattern(pattern); err != nil {
 				return nil, fmt.Errorf("%s: network.%s: %w", path, key, err)
 			}
+		}
+	}
+
+	if keep := c.GC.Keep; keep != nil && *keep < 1 {
+		return nil, fmt.Errorf("%s: gc.keep must be at least 1, got %d", path, *keep)
+	}
+
+	if text := c.GC.OlderThan; text != nil {
+		age, err := list.ParseAge(*text)
+		if errors.Is(err, list.ErrAgeTooLong) {
+			return nil, fmt.Errorf("%s: gc.older_than: %w", path, err)
+		}
+
+		if err != nil || age == 0 {
+			return nil, fmt.Errorf(
+				"%s: gc.older_than takes a number of hours, days or weeks, such as 12h, 30d or 2w, got %q", path, *text,
+			)
 		}
 	}
 

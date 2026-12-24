@@ -663,6 +663,8 @@ and you may edit it by hand.
 | `[network] private` | array of strings | by hand | Hosts that may resolve to a private address, such as a mirror on your network. `"*.corp.example"` takes its subdomains. The hosts of `caches` and `[forge] hosts` are on it already. |
 | `[network] allow` | array of strings | by hand | The only hosts oku connects to, in the same form. Empty or unset means every host. The hosts of `caches` and `[forge] hosts` are on it already. |
 | `[trust] sources` | array of strings | by hand | Sources a project may install from without asking, such as `"github:acme"`, `"github:acme/tool"`, `"example.com"` or `"npm:@scope"`. See [Trusted sources](security.md#trusted-sources). |
+| `[gc] keep` | integer | by hand | How many of the newest generations of each profile `oku gc` keeps. It deletes the older ones, and never the active one. At least 1. See [`oku gc`](commands.md#oku-gc). |
+| `[gc] older_than` | string | by hand | An age such as `"30d"`. `oku gc` deletes the generations older than it, and keeps the one that was active then. It takes hours (`h`), days (`d`) or weeks (`w`). With `keep` too, a generation stays when either key keeps it. |
 | `store_root` | string | `oku setup --system` | The shared store root, such as `/opt/oku`. Delete the line to go back to the store in the data directory, then run `oku sync`. |
 
 ```toml
@@ -678,6 +680,9 @@ node = 'core/node'
 
 [network]
 private = ['mirror.corp.example']
+
+[gc]
+older_than = '30d'
 ```
 
 `signing.key`, the secret key of `oku cache push`, is a separate file beside
