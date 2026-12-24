@@ -131,7 +131,15 @@ func ParseIn(dir, s string) (Ref, error) {
 	body := s
 	// The "@" of a cask such as cask:temurin@21 is part of its name, so a cask
 	// ref takes no version.
-	if _, err := os.Stat(inDir(s)); err != nil && !strings.HasPrefix(s, "cask:") {
+	// A stat of a file on another machine would connect to that machine, and the
+	// user may not trust it yet.
+	exact := false
+	if Elsewhere(dir, inDir(s)) == "" {
+		_, err := os.Stat(inDir(s))
+		exact = err == nil
+	}
+
+	if !exact && !strings.HasPrefix(s, "cask:") {
 		body, r.Version = splitVersion(s)
 	}
 
@@ -280,6 +288,11 @@ func ParseIn(dir, s string) (Ref, error) {
 	}
 
 	return r, nil
+}
+
+// OnDisk reports whether r is a path, or a git+file:// repo.
+func (r Ref) OnDisk() bool {
+	return r.Kind == File || r.Kind == Git && strings.HasPrefix(r.Location, "file://")
 }
 
 // String renders the ref without its version. oku.toml and oku.lock store this

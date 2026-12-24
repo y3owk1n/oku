@@ -267,6 +267,8 @@ The variables and their hosts are in [tokens per host](refs.md#tokens-per-host).
   `~/.aws/credentials`, or clone a repo such as a password store, into the store
   or into a build.
 - A relative repo in a manifest file starts at the folder of that file.
+- A manifest or a list from another machine may not name a path or a
+  `git+file://` repo as a dep, a package or an include.
 - A URL of this machine, such as `http://127.0.0.1:8080` or `localhost`, works
   in a manifest on this machine and in one served from this machine. A
   manifest from anywhere else that names one in a download, in a `page`,
@@ -340,6 +342,10 @@ What it does not cover:
   list places and the source of a build. git-lfs then asks the repo's own server
   and ignores the server that `.lfsconfig` names. The repo's server returns the
   address of each file, and oku does not check that address.
+- Windows itself opens a network share, such as `\\server\share`, and signs in
+  with your account. `[network]` does not cover that. When a project names a
+  share, oku does not open it until you trust its server, unless the project is
+  on that server too. oku reads a `.env` file on a share only after `oku allow`.
 - A build step with the network on runs its own tool, and `[network]` does
   not reach it. That covers a `vendor` step, a `run` step with
   `network = true`, and an npm install script. See [Sandbox](sandbox.md).
@@ -357,6 +363,7 @@ the manifest:
 | `npm:@scope/name` | the scope, `npm:@scope` |
 | `npm:name`, `pypi:`, `cargo:`, `go:`, `cask:`, `scoop:`, `aqua:`, `winget:` | the package, such as `pypi:ruff` |
 | a manifest or a list file in the project | each source that the file names |
+| `git+file://server/x`, or on Windows a path such as `\\server\share\tool.toml` | the machine, `server` |
 | `localhost` or `127.0.0.1` | yours, and needs no trust |
 
 oku checks the packages, includes and `[runtimes]` of the project's own

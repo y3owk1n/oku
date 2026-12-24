@@ -39,7 +39,7 @@ func eachOrigin(l *list.List, dir string, found func(what string, o origin)) err
 				return fmt.Errorf("%s: %w", what, err)
 			}
 
-			for _, o := range originsOf(r) {
+			for _, o := range originsOf(dir, r) {
 				found(what, o)
 			}
 
@@ -70,6 +70,12 @@ func eachOrigin(l *list.List, dir string, found func(what string, o origin)) err
 				continue
 			}
 
+			if host := ref.Elsewhere(dir, r.Location); host != "" {
+				found("include "+include.Ref, origin{name: host})
+
+				continue
+			}
+
 			data, err := os.ReadFile(r.Location)
 			if err != nil || lists[r.Location] {
 				continue
@@ -93,12 +99,13 @@ func eachOrigin(l *list.List, dir string, found func(what string, o origin)) err
 	return read(l, dir)
 }
 
-// originsOf returns the source of r, or for a manifest file each source that it
-// and the files it depends on name.
-func originsOf(r ref.Ref) []origin {
+// originsOf returns the source of r, which a file in dir names, or for a
+// manifest file each source that it and the files it depends on name. The
+// source of a file on another machine is that machine, and oku does not read it.
+func originsOf(dir string, r ref.Ref) []origin {
 	var (
 		found []origin
-		visit func(r ref.Ref)
+		visit func(dir string, r ref.Ref)
 	)
 
 	add := func(o origin) {
@@ -109,9 +116,15 @@ func originsOf(r ref.Ref) []origin {
 
 	files := map[string]bool{}
 
-	visit = func(r ref.Ref) {
+	visit = func(dir string, r ref.Ref) {
 		if r.Kind != ref.File {
 			add(origin{r.Origin(), r.Repo()})
+
+			return
+		}
+
+		if host := ref.Elsewhere(dir, r.Location); host != "" {
+			add(origin{name: host})
 
 			return
 		}
@@ -141,13 +154,14 @@ func originsOf(r ref.Ref) []origin {
 		}
 
 		for _, d := range depsOf(m) {
-			if at, err := ref.ParseIn(filepath.Dir(r.Location), d.Ref); err == nil {
-				visit(at)
+			dir := filepath.Dir(r.Location)
+			if at, err := ref.ParseIn(dir, d.Ref); err == nil {
+				visit(dir, at)
 			}
 		}
 	}
 
-	visit(r)
+	visit(dir, r)
 
 	return found
 }

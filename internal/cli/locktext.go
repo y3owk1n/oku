@@ -75,7 +75,7 @@ func (e env) foreignTexts(own *list.List, locked *lock.Lock, trusted func(string
 
 		var names []string
 
-		for _, o := range originsOf(r) {
+		for _, o := range originsOf(e.Project, r) {
 			if !trusted(o.name) && !trusted(o.repo) {
 				names = append(names, o.name)
 			}

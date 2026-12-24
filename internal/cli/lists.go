@@ -233,7 +233,7 @@ func (m *merger) merge(
 			return r, err
 		}
 
-		if remote != nil && r.Kind == ref.File {
+		if remote != nil && (r.Kind == ref.File || r.OnDisk() && !remote.ref.OnDisk()) {
 			return r, fmt.Errorf("a remote list cannot point at the local path %s", s)
 		}
 

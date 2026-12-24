@@ -76,6 +76,10 @@ func TestB615AProjectsOwnManifestNamesItsSources(t *testing.T) {
 			"oku.toml":           namesTool,
 			"packages/tool.toml": toolHead + fixed + "[runtime]\ndeps = [\"github:stranger/lib\"]\n" + acmeFile,
 		}, "github:stranger for tool"},
+		"a dep on another machine": {map[string]string{
+			"oku.toml":           namesTool,
+			"packages/tool.toml": toolHead + fixed + "[runtime]\ndeps = [\"git+file://stranger/lib\"]\n" + acmeFile,
+		}, "stranger for tool"},
 		"a dep in another file": {map[string]string{
 			"oku.toml":           namesTool,
 			"packages/tool.toml": toolHead + fixed + "[runtime]\ndeps = [\"./lib.toml\"]\n" + acmeFile,
