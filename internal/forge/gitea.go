@@ -30,6 +30,8 @@ type giteaRelease struct {
 		Name string `json:"name"`
 		URL  string `json:"browser_download_url"`
 		Size int64  `json:"size"`
+		// Created is when the server got the file.
+		Created time.Time `json:"created_at"`
 	} `json:"assets"`
 }
 
@@ -41,6 +43,7 @@ func (r giteaRelease) release() Release {
 
 	for _, asset := range r.Assets {
 		out.Assets = append(out.Assets, Asset{Name: asset.Name, URL: asset.URL, Size: asset.Size})
+		out.uploaded(asset.Created)
 	}
 
 	return out

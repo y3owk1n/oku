@@ -67,9 +67,15 @@ GitHub, GitLab, Gitea or Forgejo release, the npm registry, PyPI, crates.io and
 the `pubDate` of a Sparkle feed's item. The Go module proxy gives the time of
 the version's commit, which its author sets.
 
-A GitLab release's author can date it in the past, so oku counts from the
-later of that date and the time GitLab made the release. A Sparkle feed's
-`pubDate` is what its publisher writes, and oku cannot check it.
+The author of a GitHub, Gitea or Forgejo release can replace a file of an old
+release. So oku counts from the later of the release's publish time and the time
+the server got its newest file. A Forgejo release without files has only its
+publish time, which its author can set in the past.
+
+A GitLab release's author can date it in the past, so oku counts from the later
+of that date and the time GitLab made the release. GitLab gives no time for the
+files of a release, so oku cannot tell when an author replaced one. A Sparkle
+feed's `pubDate` is what its publisher writes, and oku cannot check it.
 
 `git-tags`, `page` and `redirect` give no time, and neither does a Sparkle item
 without a `pubDate`. When each artifact finds its own version, as in a
