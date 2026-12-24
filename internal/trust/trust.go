@@ -18,18 +18,28 @@ import (
 )
 
 // Approvals is the approvals file. An approval belongs to one manifest hash, so
-// a changed manifest needs a new one.
+// a changed manifest needs a new one. It covers only what the prompt showed.
 type Approvals struct {
 	path  string
 	Items []Approval `toml:"approval"`
 }
 
-// Approval is one manifest the user allowed to run its build commands.
+// Approval is one manifest the user allowed to run commands or to set variables.
 type Approval struct {
-	Name           string    `toml:"name"`
-	ManifestSHA256 string    `toml:"manifest_sha256"`
-	ApprovedAt     time.Time `toml:"approved_at"`
+	Name           string `toml:"name"`
+	ManifestSHA256 string `toml:"manifest_sha256"`
+	// Covers names the parts of the manifest that the prompt showed, such as
+	// CoversBuild. An older oku did not record it.
+	Covers     []string  `toml:"covers,omitempty"`
+	ApprovedAt time.Time `toml:"approved_at"`
 }
+
+// The parts of a manifest that need approval.
+const (
+	CoversBuild       = "build"
+	CoversEnv         = "env"
+	CoversCompletions = "completions"
+)
 
 // Read loads the approvals under dataDir. A missing file has no approvals.
 func Read(dataDir string) (*Approvals, error) {
@@ -47,18 +57,36 @@ func Read(dataDir string) (*Approvals, error) {
 	return a, nil
 }
 
-// Has reports whether the manifest with this hash is approved.
-func (a *Approvals) Has(manifestSHA256 string) bool {
-	return slices.ContainsFunc(a.Items, func(item Approval) bool {
-		return item.ManifestSHA256 == manifestSHA256
-	})
+// Has reports whether the user approved every part in need of the manifest with
+// this hash. all holds each part of the manifest that needs approval. An
+// approval that does not say what it covers counts only for a manifest with one
+// part, since the prompt must have shown that one.
+func (a *Approvals) Has(manifestSHA256 string, need, all []string) bool {
+	covered := map[string]bool{}
+
+	for _, item := range a.Items {
+		if item.ManifestSHA256 != manifestSHA256 {
+			continue
+		}
+
+		if len(item.Covers) == 0 && len(all) == 1 {
+			covered[all[0]] = true
+		}
+
+		for _, part := range item.Covers {
+			covered[part] = true
+		}
+	}
+
+	return !slices.ContainsFunc(need, func(part string) bool { return !covered[part] })
 }
 
-// Add records an approval and saves the file.
-func (a *Approvals) Add(name, manifestSHA256 string) error {
+// Add records an approval of the parts in covers and saves the file.
+func (a *Approvals) Add(name, manifestSHA256 string, covers []string) error {
 	a.Items = append(a.Items, Approval{
 		Name:           name,
 		ManifestSHA256: manifestSHA256,
+		Covers:         covers,
 		ApprovedAt:     time.Now().UTC().Truncate(time.Second),
 	})
 
