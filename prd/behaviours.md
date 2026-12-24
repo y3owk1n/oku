@@ -1397,10 +1397,12 @@ order step in `prd/product.md`.
   a dep of another owner, host or registry package. So does one with a command,
   a service, a variable, a `[host]` package or a build step that inference does
   not write. `sync`, `update` and `add` name each of these and ask, also when
-  the user trusts the source. `oku allow` and `--yes` trust the manifest. The
-  answer covers that exact manifest for that ref, and oku keeps a sha256 of both
-  in `trust/sources.toml`. A manifest that oku inferred on this machine needs no
-  question.
+  the user trusts the source. `oku allow` and `--yes` trust the manifest and
+  print the same lines. A dep on a `[runtimes]` entry of the project's list or of
+  `config.toml` needs no question. A dep on a runtime that only an included list
+  names needs one. The answer covers that exact manifest for that ref, and oku
+  keeps a sha256 of both in `trust/sources.toml`. A manifest that oku inferred on
+  this machine needs no question.
 - B324 [7] The hook sets `OKU_PROJECT` to the project's directory while the
   project applies, and removes it outside one or when the project does not
   apply. `oku exec` sets it for its command in a project.
