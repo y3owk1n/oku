@@ -2,7 +2,6 @@ package cli
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -450,20 +449,6 @@ func (e env) approver(
 		return approvals.Add(m.Package.Name, m.SHA256)
 	}
 }
-
-// errNotApproved reports a build or a completions command that the user did not
-// approve, or that oku could not ask about without a terminal.
-var errNotApproved = errors.New("not approved")
-
-// notApprovedError is errNotApproved for one version, and why. kept says why
-// the package keeps its locked version, when that is not a declined build.
-type notApprovedError struct {
-	version, text, why, kept string
-}
-
-func (n notApprovedError) Error() string { return n.text }
-
-func (n notApprovedError) Is(target error) bool { return target == errNotApproved }
 
 // interactive reports whether oku can ask the user a question.
 func interactive(cmd *cobra.Command, opts Options) bool {

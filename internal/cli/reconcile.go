@@ -422,7 +422,7 @@ func (r *syncRun) install(jobs []*job) ([]*job, error) {
 
 			// When a package drifted from oku.lock, the others still finish, so
 			// the error names every package to update.
-			j.got, j.err = r.e.install(status.Scope(ctx, j.name), r.opts, j.req)
+			j.got, j.err = r.e.install(status.Scope(ctx, j.name), r.opts.InstallOptions, j.req)
 			if _, drift := j.drift(); j.err != nil && drift == nil && failed.CompareAndSwap(nil, j) {
 				cancel()
 			}

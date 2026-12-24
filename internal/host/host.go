@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -182,6 +183,46 @@ type Missing struct {
 	// Unchecked is set when the requirement names a package only for other
 	// package managers, so oku could not check it here.
 	Unchecked bool
+}
+
+// Line says that the requirement is missing, which packages need it, and how to
+// get it. by has the names of those packages.
+func (m Missing) Line(by []string) string {
+	if m.Unchecked {
+		return fmt.Sprintf(
+			"%s names a package only for %s, so oku cannot check it on this machine",
+			m.Name, strings.Join(slices.Sorted(maps.Keys(m.Packages)), ", "),
+		)
+	}
+
+	line := m.Name + " is missing"
+
+	// With many packages the line names the first ones and counts the rest.
+	const named = 3
+
+	switch more := len(by) - named; {
+	case len(by) == 0:
+	case len(by) == 1:
+		line = fmt.Sprintf("%s, which %s needs, is missing", m.Name, by[0])
+	case more <= 0:
+		line = fmt.Sprintf("%s, which %s and %s need, is missing",
+			m.Name, strings.Join(by[:len(by)-1], ", "), by[len(by)-1])
+	case more == 1:
+		line = fmt.Sprintf("%s, which %s and 1 other package need, is missing",
+			m.Name, strings.Join(by[:named], ", "))
+	default:
+		line = fmt.Sprintf("%s, which %s and %d other packages need, is missing",
+			m.Name, strings.Join(by[:named], ", "), more)
+	}
+
+	switch {
+	case m.Fix == "":
+		return line
+	case m.Command:
+		return line + "\nget it with `" + m.Fix + "`"
+	default:
+		return line + "\n" + m.Fix
+	}
 }
 
 // Check returns the requirements that the machine does not meet.

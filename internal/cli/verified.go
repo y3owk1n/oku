@@ -2,7 +2,9 @@ package cli
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -307,3 +309,32 @@ func maliciousError(r ref.Ref, version string, ids []string) notApprovedError {
 		kept: fmt.Sprintf("%s was not taken, since %s", version, why),
 	}
 }
+
+// newChecksums returns the platforms where was and now pin the same version of a
+// package with another checksum.
+func newChecksums(was, now lock.Package) []string {
+	var keys []string
+
+	for _, key := range slices.Sorted(maps.Keys(now.Platforms)) {
+		before, after := was.Platforms[key].SHA256, now.Platforms[key].SHA256
+		if before != "" && after != "" && before != after && was.VersionOn(key) == now.VersionOn(key) {
+			keys = append(keys, key)
+		}
+	}
+
+	return keys
+}
+
+// errNotApproved reports a build or a completions command that the user did not
+// approve, or that oku could not ask about without a terminal.
+var errNotApproved = errors.New("not approved")
+
+// notApprovedError is errNotApproved for one version, and why. kept says why
+// the package keeps its locked version, when that is not a declined build.
+type notApprovedError struct {
+	version, text, why, kept string
+}
+
+func (n notApprovedError) Error() string { return n.text }
+
+func (n notApprovedError) Is(target error) bool { return target == errNotApproved }

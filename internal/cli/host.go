@@ -1,68 +1,12 @@
 package cli
 
 import (
-	"fmt"
 	"io"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/y3owk1n/oku/internal/host"
 )
-
-// hostSystem returns the package manager of this machine and how to query it,
-// or the stand-in of opts.
-func hostSystem(opts Options) host.System {
-	if opts.Host != nil {
-		return *opts.Host
-	}
-
-	return host.Detect()
-}
-
-// hostHere keeps the requirements whose when matches this machine.
-func hostHere(reqs []host.Requirement) []host.Requirement {
-	return slices.DeleteFunc(slices.Clone(reqs), func(r host.Requirement) bool {
-		return !r.When.Here()
-	})
-}
-
-// missingLine names a requirement the machine lacks, the packages that need
-// it, and how to get it.
-func missingLine(m host.Missing, by []string) string {
-	if m.Unchecked {
-		return fmt.Sprintf(
-			"%s names a package only for %s, so oku cannot check it on this machine",
-			m.Name, strings.Join(slices.Sorted(maps.Keys(m.Packages)), ", "),
-		)
-	}
-
-	line := m.Name + " is missing"
-
-	// With many packages the line names the first ones and counts the rest.
-	const named = 3
-
-	switch {
-	case len(by) == 0:
-	case len(by) == 1:
-		line = fmt.Sprintf("%s, which %s needs, is missing", m.Name, by[0])
-	case len(by) <= named:
-		line = fmt.Sprintf("%s, which %s and %s need, is missing",
-			m.Name, strings.Join(by[:len(by)-1], ", "), by[len(by)-1])
-	default:
-		line = fmt.Sprintf("%s, which %s and %s need, is missing",
-			m.Name, strings.Join(by[:named], ", "), count(len(by)-named, "other package"))
-	}
-
-	switch {
-	case m.Fix == "":
-		return line
-	case m.Command:
-		return line + "\nget it with `" + m.Fix + "`"
-	default:
-		return line + "\n" + m.Fix
-	}
-}
 
 // hostOf returns the [host] requirements of the package name and its deps.
 // Each one is named after the package and listed once.
@@ -115,7 +59,7 @@ func missingHost(opts Options, reqs []host.Requirement) (lacking, unchecked []st
 		}
 	}
 
-	system := hostSystem(opts)
+	system := opts.hostSystem()
 
 	for _, g := range groups {
 		missing, err := system.Check([]host.Requirement{g.req})
@@ -127,9 +71,9 @@ func missingHost(opts Options, reqs []host.Requirement) (lacking, unchecked []st
 
 		for _, m := range missing {
 			if m.Unchecked {
-				unchecked = append(unchecked, missingLine(m, g.by))
+				unchecked = append(unchecked, m.Line(g.by))
 			} else {
-				lacking = append(lacking, missingLine(m, g.by))
+				lacking = append(lacking, m.Line(g.by))
 			}
 		}
 	}

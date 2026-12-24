@@ -2,7 +2,6 @@
 package cli
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -20,15 +19,9 @@ import (
 	"github.com/y3owk1n/oku/internal/dirs"
 	"github.com/y3owk1n/oku/internal/expose"
 	"github.com/y3owk1n/oku/internal/forge"
-	"github.com/y3owk1n/oku/internal/host"
-	"github.com/y3owk1n/oku/internal/infer"
 	"github.com/y3owk1n/oku/internal/list"
-	"github.com/y3owk1n/oku/internal/lock"
-	"github.com/y3owk1n/oku/internal/manifest"
-	"github.com/y3owk1n/oku/internal/netpolicy"
 	"github.com/y3owk1n/oku/internal/osv"
 	"github.com/y3owk1n/oku/internal/profile"
-	"github.com/y3owk1n/oku/internal/ref"
 	"github.com/y3owk1n/oku/internal/resolve"
 	"github.com/y3owk1n/oku/internal/sandbox"
 	"github.com/y3owk1n/oku/internal/service"
@@ -42,6 +35,8 @@ import (
 
 // Options are the values main and the tests pass to the command tree.
 type Options struct {
+	InstallOptions
+
 	Version string
 	// Executable is the path of the running binary, which "self uninstall"
 	// deletes.
@@ -55,8 +50,6 @@ type Options struct {
 	// Sleep replaces time.Sleep where a command waits, such as the check after
 	// "service start". Tests set it to a no-op.
 	Sleep func(time.Duration)
-	// Now replaces time.Now where oku measures how old a release is.
-	Now func() time.Time
 	// ReleaseRepo and ReleaseKey replace the GitHub repo that "oku self update"
 	// reads and the minisign key it trusts. Tests set them.
 	ReleaseRepo string
@@ -68,9 +61,6 @@ type Options struct {
 	SystemRoot string
 	// SystemDirs replaces the directories for apps and fonts in system scope.
 	SystemDirs *expose.Dirs
-	// Host replaces how oku checks the requirements of [host] on this machine.
-	// Tests set it.
-	Host *host.System
 	// ActiveExtensions replaces the list of macOS system extensions that are on.
 	// Tests set it.
 	ActiveExtensions func() ([]string, error)
@@ -85,26 +75,6 @@ type Options struct {
 	// Sigstore replaces the Sigstore public instance that checks bundles. Tests
 	// set one that trusts their own CA.
 	Sigstore *sigstore.Verifier
-	// OSVAPI replaces the address of the OSV database when set.
-	OSVAPI string
-	// GitHubAPI, GitHubRaw and GitHubWeb replace the github.com URLs when set.
-	GitHubAPI string
-	GitHubRaw string
-	GitHubWeb string
-	// FileDownloads lets a manifest from any ref download from a file:// URL. The
-	// tests serve their downloads that way.
-	FileDownloads bool
-	// NPMRegistry replaces the URL of the npm registry when set.
-	NPMRegistry string
-	// PyPIIndex replaces the URL of the Python Package Index when set.
-	PyPIIndex string
-	// GoProxy replaces the URL of the Go module proxy when set.
-	GoProxy string
-	// CratesAPI and CrateDownloads replace the URLs of the crates.io API and of
-	// its downloads when set.
-	CratesAPI, CrateDownloads string
-	// CaskAPI replaces the URL of the Homebrew API when set.
-	CaskAPI string
 }
 
 // NewRootCmd builds the oku command tree.
@@ -456,33 +426,12 @@ const usageTemplate = `{{heading "Usage"}}{{if .Runnable}}
 {{dim (printf "Use \"%s [command] --help\" for more information about a command." .CommandPath)}}{{end}}
 `
 
-// env is where oku keeps its files on this machine, and which list it acts on.
+// env is what a command works with. The installer has the list in use and where
+// oku keeps its files, apart from the data directory.
 type env struct {
-	config string
-	data   string
-	cache  string
-	// root is the directory that contains the store. It is data, or the shared
-	// root from "oku setup --system".
-	root string
-	// project is the directory of the project list in use, or empty for the
-	// global list.
-	project string
-	// runtimes holds the [runtimes] of the list in use and its includes, after a
-	// command loaded it. config.toml's [runtimes] is the fallback.
-	runtimes map[string]manifest.Dep
-	// hosts opens forges, with the addresses that tests give.
-	hosts forge.Hosts
-	// net is where oku may connect, from config.toml.
-	net netpolicy.Policy
-	// transport carries lookups, and storeTransport carries store downloads.
-	// loadEnv makes each once, so the requests of a command reuse connections.
-	transport, storeTransport http.RoundTripper
-	// forgeHosts are the [forge] hosts of config.toml.
-	forgeHosts map[string]string
-	// sigstore checks Sigstore bundles. It loads its trust root once.
-	sigstore *sigstore.Verifier
-	// osvClient asks OSV whether a package is malicious.
-	osvClient osv.Client
+	installer
+
+	data string
 }
 
 func loadEnv() (env, error) {
@@ -602,22 +551,6 @@ func findProject(dir, config string) string {
 	}
 }
 
-func (e env) listDir() string {
-	if e.project != "" {
-		return e.project
-	}
-
-	return e.config
-}
-
-func (e env) listPath() string {
-	return filepath.Join(e.listDir(), list.FileName)
-}
-
-func (e env) lockPath() string {
-	return filepath.Join(e.listDir(), lock.FileName)
-}
-
 // profile returns the profile of the list in use. A project profile is named
 // after a hash of its directory, so moving a project gives it a new profile.
 func (e env) profile() *profile.Profile {
@@ -635,21 +568,6 @@ func projectProfile(dir string) string {
 	return "project-" + hex.EncodeToString(sum[:])[:12]
 }
 
-func (e env) store() *store.Store {
-	s := store.New(e.root, e.cache, e.net, e.storeTransport)
-	s.Private = e.hosts.GitHubAsset
-
-	// The revalidating client answers from what the command already read, so the
-	// install does not ask again for the attestations that inference read.
-	api := e.hosts
-	api.Answers = filepath.Join(e.cache, "api")
-	api.HTTP = forge.Revalidating(api.Answers, e.transport)
-	s.Sigstore, s.Attestations = e.sigstore, api.GitHubAttestations
-	s.OSV = &e.osvClient
-
-	return s
-}
-
 // stores returns every store that can hold packages. After "oku setup
 // --system", older generations still point into the store in the data directory.
 func (e env) stores() []*store.Store {
@@ -658,50 +576,6 @@ func (e env) stores() []*store.Store {
 	}
 
 	return []*store.Store{e.store(), store.New(e.data, e.cache, e.net, e.storeTransport)}
-}
-
-func (e env) fetcher(opts Options) *ref.Fetcher {
-	f := ref.NewFetcher(e.cache, e.net, e.transport)
-	f.Hosts.GitHubAPI, f.Hosts.GitHubRaw = opts.GitHubAPI, opts.GitHubRaw
-	// The resolver takes these hosts. It reads a git URL on github.com through
-	// the API, so a test's github.com belongs here too.
-	f.Hosts.GitHubWeb = opts.GitHubWeb
-	f.Hosts.Trusted = e.forgeHosts
-
-	return f
-}
-
-func (e env) resolver(opts Options) *resolve.Resolver {
-	return e.resolverAged(opts, 0)
-}
-
-// resolverAged is a resolver that passes over versions released less than age
-// ago.
-func (e env) resolverAged(opts Options, age time.Duration) *resolve.Resolver {
-	return &resolve.Resolver{
-		Hosts: e.fetcher(opts).Hosts, NPM: opts.NPMRegistry, PyPI: opts.PyPIIndex,
-		GoProxy: opts.GoProxy, Crates: opts.CratesAPI, CrateDownloads: opts.CrateDownloads,
-		MinAge: age, Now: opts.Now,
-	}
-}
-
-func (e env) osv(opts Options) osv.Client {
-	return osv.Client{Base: cmp.Or(opts.OSVAPI, e.osvClient.Base, osv.API), HTTP: e.hosts.HTTP}
-}
-
-func (e env) inferrer(opts Options) *infer.Inferrer {
-	return &infer.Inferrer{
-		Hosts: e.fetcher(opts).Hosts,
-		Inspect: func(ctx context.Context, url string, auth forge.Auth) ([]infer.File, error) {
-			return e.store().As(auth).Inspect(ctx, url)
-		},
-		Checksum: func(ctx context.Context, url, fileName string, auth forge.Auth) (string, error) {
-			return e.store().As(auth).PublishedSHA256(ctx, url, fileName)
-		},
-		Download: func(ctx context.Context, url string, auth forge.Auth) ([]byte, error) {
-			return e.store().As(auth).ReadSmall(ctx, url)
-		},
-	}
 }
 
 func (e env) globalProfile() *profile.Profile {

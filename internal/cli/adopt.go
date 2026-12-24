@@ -50,7 +50,7 @@ func adopt(cmd *cobra.Command, opts Options, e env, arg string) error {
 		)
 	}
 
-	fetcher := e.fetcher(opts)
+	fetcher := e.fetcher(opts.InstallOptions)
 
 	fetched, err := fetcher.Fetch(cmd.Context(), r, "", ref.List)
 	if err != nil {

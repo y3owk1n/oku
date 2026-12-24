@@ -217,7 +217,8 @@ func newMachine(t *testing.T) machine {
 
 	// WorkDir keeps a stray oku.toml above the repo from turning tests into
 	// project runs.
-	m.opts = cli.Options{Version: "test", Executable: m.exe, WorkDir: m.fixtures, FileDownloads: true}
+	m.opts = cli.Options{Version: "test", Executable: m.exe, WorkDir: m.fixtures}
+	m.opts.FileDownloads = true
 
 	// A real service manager would load agents into the login session of whoever
 	// runs the tests.

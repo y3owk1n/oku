@@ -322,7 +322,7 @@ func runAdd(
 	req.verbose, req.approve, req.log = flags.verbose, e.approver(cmd, opts, flags), buildLog(cmd, flags)
 	req.checkAge, req.checkTrust = e.ageChecker(cmd, opts, flags), e.trustChecker(cmd, opts, flags)
 
-	got, err := e.install(cmd.Context(), opts, req)
+	got, err := e.install(cmd.Context(), opts.InstallOptions, req)
 	if err != nil {
 		return false, notFound(arg, err)
 	}
