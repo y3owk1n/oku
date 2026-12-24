@@ -179,6 +179,8 @@ dry run: nothing was changed
 - `installed` names the version that `oku.lock` holds now.
 - Other rows, such as `deps`, `build deps`, `needs`, `apps`, `services` and
   `env`, appear when the manifest has them. `--json` prints the same fields.
+- A warning names a check that oku could not make, such as the age of a version
+  without a release time. `--json` lists the warnings in `notes`.
 
 `oku add <ref> --manifest` prints the manifest `add` would use, ready to save
 as a file. A manifest that oku infers covers every platform, as

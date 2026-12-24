@@ -529,7 +529,6 @@ func (r *syncRun) collect(jobs []*job) ([]profile.Package, []*job, []error, erro
 		replaced = append(replaced, install.ReplacedDownloads(j.req.Previous, got.Lock)...)
 
 		e.reportFirstUse(stderr, got)
-		reportAge(stderr, got)
 		reportUnsandboxed(stderr, got)
 		reportNotes(stderr, got)
 		reportCache(stderr, got)

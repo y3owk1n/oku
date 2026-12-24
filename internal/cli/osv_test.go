@@ -136,3 +136,23 @@ install = { bin = [{ name = "vendored", run = "{{dep.interp.prefix}}/bin/node", 
 		t.Fatalf("want manifest test stopped at the malicious dependency, got %v", err)
 	}
 }
+
+func TestB514EveryCommandWarnsWhenItCannotAskOSV(t *testing.T) {
+	m := newMachine(t)
+	npmServer(t, &m, "", "1.1.0")
+	osvServer(t, &m, nil, true)
+
+	app := m.rawManifest(t, "app", "[runtime]\ndeps = [\"npm:@scope/tool\"]\n[build]\n"+
+		"[[build.step]]\nrun = \"touch app\"\n[[build.step]]\ninstall = { bin = [\"app\"] }\n")
+
+	for _, args := range [][]string{
+		{"shell", "npm:@scope/tool", "--", "true"},
+		{"add", "npm:@scope/tool", "--dry-run"},
+		{"add", app, "--yes"},
+	} {
+		out, err := m.run(t, "", args...)
+		if err != nil || !strings.Contains(out, "could not check whether OSV lists it as malicious") {
+			t.Errorf("oku %s: want a warning, got %v\n%s", strings.Join(args, " "), err, out)
+		}
+	}
+}

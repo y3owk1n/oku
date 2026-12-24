@@ -48,7 +48,9 @@ it.
 - `--min-release-age 0` on any of those commands takes the newest version for
   one run, such as for a security fix.
 - A version you name exactly, as in `oku add github:x/y@1.2.3`, and a version
-  that `oku.lock` pins skip the check.
+  that `oku.lock` pins skip the check. When a repo has both a release `22` and a
+  release `22.1.0`, `@22` may mean either one. oku then checks the age of the
+  release `22` too.
 - It never takes a package back to an older version than `oku.lock` holds,
   such as one you took with `--min-release-age 0`.
 - When every version that fits is too new and the package is new to the lock,
@@ -127,8 +129,8 @@ add another version with @<version>
   A build from a [cache](../guides/build-caches.md) runs no vendor step, so
   oku asks nothing about it.
 - oku does not ask again about a version that `oku.lock` pins.
-- When oku cannot reach OSV, it installs the version and says what it could
-  not check.
+- When oku cannot reach OSV, it installs the version and names what it could
+  not check. It does the same for the deps of a package.
 - OSV lists other advisories too, such as a known vulnerability. oku refuses
   only the `MAL-` ones, and some older malicious packages have none.
 
