@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -384,5 +385,49 @@ func TestB549ManifestTestAsksAboutAnUndatedVersionAsAddDoes(t *testing.T) {
 	out, err = m.run(t, "", "manifest", "test", tool, "--accept-unverified")
 	if err != nil || !strings.Contains(out, "tool 1.1.0 works") {
 		t.Fatalf("manifest test --accept-unverified: %v\n%s", err, out)
+	}
+}
+
+func TestB372OutdatedReadsTheReleaseTimesOfAnNPMPackage(t *testing.T) {
+	m := newMachine(t)
+	now := time.Now().UTC()
+	ages := map[string]time.Duration{"1.0.0": 240 * time.Hour}
+
+	registry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		versions, times, latest := map[string]any{}, map[string]time.Time{}, ""
+
+		for version, age := range ages {
+			versions[version] = map[string]any{"dist": map[string]string{"tarball": "https://example.com/" + version}}
+			times[version] = now.Add(-age)
+			latest = max(latest, version)
+		}
+
+		must(t, json.NewEncoder(w).Encode(map[string]any{
+			"dist-tags": map[string]string{"latest": latest},
+			"modified":  times[latest], "time": times, "versions": versions,
+		}))
+	}))
+	t.Cleanup(registry.Close)
+	m.opts.NPMRegistry = registry.URL
+
+	archive, _ := m.archive(t, "tool", map[string]string{"tool": script})
+	path := filepath.Join(m.fixtures, "tool.toml")
+	must(t, os.WriteFile(path, []byte(fmt.Sprintf(
+		"[package]\nname = \"tool\"\n[version]\nfrom = \"npm\"\nrepo = \"tool\"\n"+
+			"[[artifact]]\nurl = \"file://%s\"\nbin = [\"tool\"]\n", archive,
+	)), 0o644))
+
+	_, err := m.run(t, "", "add", path)
+	must(t, err)
+
+	ages["1.1.0"], ages["1.2.0"] = 72*time.Hour, time.Hour
+
+	// outdated looks up the latest version without release times. It then looks
+	// up the newest version that is old enough, which needs them.
+	var rows []struct{ Newest, Latest, Waiting string }
+	must(t, json.Unmarshal([]byte(m.stdout(t, "outdated", "--json")), &rows))
+
+	if len(rows) != 1 || rows[0].Newest != "1.1.0" || rows[0].Latest != "1.2.0" || rows[0].Waiting != "1.2.0" {
+		t.Fatalf("outdated gives %+v, want 1.1.0 as the newest and 1.2.0 as the latest, which waits", rows)
 	}
 }
