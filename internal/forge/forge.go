@@ -91,8 +91,17 @@ type Release struct {
 	Assets     []Asset
 	// Published is when the release was published, or zero when the host does
 	// not say. The creation date of a release is its commit's, which its author
-	// sets.
+	// sets. When the host got a file of the release later, it is that time.
 	Published time.Time
+}
+
+// uploaded sets Published to at, the time the host got a file of r, when at is
+// later. The author can replace a file of an old release, and on Forgejo can
+// date the release in the past, but only the host sets at.
+func (r *Release) uploaded(at time.Time) {
+	if !r.Published.IsZero() && at.After(r.Published) {
+		r.Published = at
+	}
 }
 
 // Asset is one download of a release.

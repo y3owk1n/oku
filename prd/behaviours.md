@@ -762,6 +762,8 @@ order step in `prd/product.md`.
 - B426 [3] A GitLab release counts its age from the later of its
   `released_at`, which its author sets, and its `created_at`, which GitLab
   sets. A release made today and dated a month back waits.
+- B624 [3] A GitHub, Gitea or Forgejo release counts its age from the later of
+  its publish time and the time the server got its newest file.
 - B378 [3] `oku gc` removes the profile of a project whose folder, or whose
   `oku.toml`, is gone, which frees the packages only it used, and forgets the
   project's `oku allow`. It keeps a project on a volume that is not mounted,

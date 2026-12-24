@@ -55,6 +55,8 @@ type githubRelease struct {
 		API    string `json:"url"`
 		Digest string `json:"digest"`
 		Size   int64  `json:"size"`
+		// Updated is when GitHub got the file.
+		Updated time.Time `json:"updated_at"`
 	} `json:"assets"`
 }
 
@@ -69,6 +71,7 @@ func (r githubRelease) release() Release {
 		out.Assets = append(out.Assets, Asset{
 			Name: asset.Name, URL: asset.URL, Digest: digest, Size: asset.Size,
 		})
+		out.uploaded(asset.Updated)
 	}
 
 	return out

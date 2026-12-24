@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -505,5 +506,61 @@ func TestB623ADepWithoutAReleaseTimeIsNamed(t *testing.T) {
 	out, err := m.run(t, "", "add", app, "--yes", "--accept-unknown-age")
 	if err != nil || !strings.Contains(out, "tool 1.1.0: its source gives no release time") {
 		t.Fatalf("want a note about the dep, got %v\n%s", err, out)
+	}
+}
+
+func TestB624AReleaseIsAsOldAsItsNewestFile(t *testing.T) {
+	ago := func(age time.Duration) string { return time.Now().Add(-age).UTC().Format(time.RFC3339) }
+	month, hour := 30*24*time.Hour, time.Hour
+
+	for _, c := range []struct {
+		source, file string
+	}{
+		{"github-releases", "updated_at"}, {"gitea-releases", "created_at"},
+	} {
+		t.Run(c.source, func(t *testing.T) {
+			m := newMachine(t)
+			archive, _ := m.archive(t, "release", map[string]string{"tool": script})
+
+			// 1.1.0 has the date of an old release and a file from an hour ago.
+			release := func(tag, uploaded string) string {
+				return fmt.Sprintf(
+					`{"tag_name": %q, "published_at": %q, "assets": [{"name": "a", "browser_download_url": "https://x/a", %q: %q},`+
+						`{"name": "b", "browser_download_url": "https://x/b", %q: %q}]}`,
+					tag, ago(month), c.file, uploaded, c.file, ago(month),
+				)
+			}
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprintf(w, "[%s, %s]", release("v1.1.0", ago(hour)), release("v1.0.0", ago(month)))
+			}))
+			t.Cleanup(server.Close)
+
+			repo := "owner/tool"
+			m.opts.GitHubAPI = server.URL
+
+			if c.source == "gitea-releases" {
+				target, err := url.Parse(server.URL)
+				must(t, err)
+
+				client := http.DefaultClient.Transport
+				http.DefaultClient.Transport = rewriteHost{host: "codeberg.org", server: target}
+
+				t.Cleanup(func() { http.DefaultClient.Transport = client })
+
+				repo = "codeberg.org/owner/tool"
+			}
+
+			tool := filepath.Join(m.fixtures, "tool.toml")
+			must(t, os.WriteFile(tool, []byte(fmt.Sprintf(
+				"[package]\nname = \"tool\"\n[version]\nfrom = %q\nrepo = %q\nstrip_prefix = \"v\"\n"+
+					"[[artifact]]\nurl = \"file://%s\"\nbin = [\"tool\"]\n", c.source, repo, archive,
+			)), 0o644))
+
+			out, err := m.run(t, "", "add", tool)
+			if err != nil || !strings.Contains(out, "added tool 1.0.0") {
+				t.Fatalf("want 1.0.0, since a file of 1.1.0 is an hour old, got %v\n%s", err, out)
+			}
+		})
 	}
 }
