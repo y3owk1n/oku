@@ -1,23 +1,34 @@
 name: ci
 
-# A pull request runs every check, and main only takes merged pull requests, so
-# a push to main runs nothing more here. The release pull request only bumps
-# the version and the changelog, so every job skips it. A skipped job counts as
-# passed for a required check, where a path filter on the whole workflow would
-# leave the checks pending and block the merge.
+# A pull request runs every check. Main runs them again after a merge, since a
+# pull request can merge before its macOS jobs get a runner.
+#
+# The release pull request only bumps the version and the changelog, so every
+# job skips it, and main skips its merge. GitHub counts a skipped job as passed
+# for a required check. A path filter on the pull request would leave the checks
+# pending and block the merge.
 on:
   pull_request:
+    # "closed" runs no job. It only cancels the run of the closed pull request.
+    types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [main]
+    paths-ignore:
+      - CHANGELOG.md
+      - .release-please-manifest.json
 
 permissions:
   contents: read
 
+# A newer run cancels the older one, on a pull request and on main. The group
+# uses the number of the pull request, since the ref of a merged one is main.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   test:
-    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
+    if: ${{ github.event.action != 'closed' && !startsWith(github.head_ref, 'release-please--') }}
     strategy:
       fail-fast: false
       matrix:
@@ -60,7 +71,7 @@ jobs:
           done
 
   action:
-    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
+    if: ${{ github.event.action != 'closed' && !startsWith(github.head_ref, 'release-please--') }}
     # The action in action.yml, with the oku of this commit on PATH, which the
     # action then uses in place of a release.
     strategy:
@@ -107,7 +118,7 @@ jobs:
           test ! -e b404-ran && test ! -e .github/action-test/b404-ran
 
   action-tag:
-    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
+    if: ${{ github.event.action != 'closed' && !startsWith(github.head_ref, 'release-please--') }}
     # The action used by a release tag, with no oku on PATH, installs that
     # release. A local action in a directory named like the tag stands in for
     # y3owk1n/oku@v0.6.0.
@@ -132,7 +143,7 @@ jobs:
         run: oku --version | grep -F 0.6.0
 
   lint:
-    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
+    if: ${{ github.event.action != 'closed' && !startsWith(github.head_ref, 'release-please--') }}
     # Files with a build tag for another OS are only linted under that GOOS, so
     # one run per OS, all on the Linux runner.
     strategy:
