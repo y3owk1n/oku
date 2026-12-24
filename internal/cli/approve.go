@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"github.com/y3owk1n/oku/internal/install"
 	"github.com/y3owk1n/oku/internal/list"
 	"github.com/y3owk1n/oku/internal/manifest"
 	"github.com/y3owk1n/oku/internal/platform"
@@ -77,7 +78,7 @@ func (e env) ageChecker(
 			return true, nil
 		}
 
-		own, err := list.Read(e.listPath())
+		own, err := list.Read(e.ListPath())
 		if err != nil {
 			return false, err
 		}
@@ -91,7 +92,7 @@ func (e env) ageChecker(
 			return false, fmt.Errorf(
 				"%s, and [lock] unknown_release_age refuses such a version: %w\n"+
 					"run the command with --accept-unknown-age, or set min_release_age = \"0\" on %s",
-				why, errNotTaken, name,
+				why, install.ErrNotTaken, name,
 			)
 		}
 
@@ -100,7 +101,7 @@ func (e env) ageChecker(
 				"%s, so oku asks before it takes it, and this is not a terminal: %w\n"+
 					"run the command with --accept-unknown-age, "+
 					"or set [lock] unknown_release_age = \"allow\"",
-				why, errNotTaken,
+				why, install.ErrNotTaken,
 			)
 		}
 
@@ -121,7 +122,7 @@ func (e env) ageChecker(
 		fmt.Fprintf(out, "%s, so oku cannot check how old it is.\n", why)
 
 		if !confirm(cmd.InOrStdin(), out, question) {
-			return false, fmt.Errorf("%s %s: %w", name, version, errNotTaken)
+			return false, fmt.Errorf("%s %s: %w", name, version, install.ErrNotTaken)
 		}
 
 		return false, nil
@@ -144,7 +145,7 @@ func (e env) trustChecker(
 			return nil
 		}
 
-		own, err := list.Read(e.listPath())
+		own, err := list.Read(e.ListPath())
 		if err != nil {
 			return err
 		}
@@ -197,14 +198,14 @@ func (e env) trustChecker(
 // askTrust makes one question about a first download wait for another.
 var askTrust sync.Mutex
 
-// firstUseRefused is the notApprovedError of a first download that oku did not
+// firstUseRefused is the NotApprovedError of a first download that oku did not
 // trust, which keeps a locked version as a declined build does.
-func firstUseRefused(version, why, text string) notApprovedError {
-	return notApprovedError{
-		version: version,
-		text:    text,
-		why:     why,
-		kept:    fmt.Sprintf("oku did not trust the first download of %s, since %s", version, why),
+func firstUseRefused(version, why, text string) install.NotApprovedError {
+	return install.NotApprovedError{
+		Version: version,
+		Text:    text,
+		Why:     why,
+		Kept:    fmt.Sprintf("oku did not trust the first download of %s, since %s", version, why),
 	}
 }
 
@@ -265,7 +266,7 @@ func (e env) approver(
 
 		unsandboxed := ""
 		if ok, why := sandbox.Available(); runs && !ok {
-			config, err := source.Read(e.configPath())
+			config, err := source.Read(e.ConfigPath())
 			if err != nil {
 				return err
 			}
@@ -408,13 +409,13 @@ func (e env) approver(
 			if !interactive(cmd, opts) {
 				fmt.Fprint(terminal, block.String())
 
-				return notApprovedError{
-					version: m.Version.Value,
-					text: fmt.Sprintf(
+				return install.NotApprovedError{
+					Version: m.Version.Value,
+					Text: fmt.Sprintf(
 						"%s %s needs approval to %s, and this is not a terminal\npass --yes to approve",
 						m.Package.Name, m.Version.Value, action,
 					),
-					why: "oku cannot ask without a terminal, pass --yes to approve it",
+					Why: "oku cannot ask without a terminal, pass --yes to approve it",
 				}
 			}
 
@@ -433,10 +434,10 @@ func (e env) approver(
 					s.Bad(s.Pick("✗", "x")), m.Package.Name, m.Version.Value,
 				)
 
-				return notApprovedError{
-					version: m.Version.Value,
-					text:    "not approved, nothing was built",
-					why:     "you did not approve it",
+				return install.NotApprovedError{
+					Version: m.Version.Value,
+					Text:    "not approved, nothing was built",
+					Why:     "you did not approve it",
 				}
 			}
 

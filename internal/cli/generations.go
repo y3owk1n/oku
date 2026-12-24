@@ -330,8 +330,8 @@ func runRollback(cmd *cobra.Command, opts Options, args []string) error {
 			return nil
 		}
 
-		if err := list.WriteFile(e.lockPath(), snapshot); err != nil {
-			return fmt.Errorf("restore %s: %w", e.lockPath(), err)
+		if err := list.WriteFile(e.LockPath(), snapshot); err != nil {
+			return fmt.Errorf("restore %s: %w", e.LockPath(), err)
 		}
 
 		return nil
@@ -353,14 +353,14 @@ func runRollback(cmd *cobra.Command, opts Options, args []string) error {
 			cmd.ErrOrStderr(),
 			"generation %d has no saved lock, so %s was not changed and `oku sync` may undo this rollback\n",
 			target.Number,
-			e.lockPath(),
+			e.LockPath(),
 		)
 
 		return nil
 	}
 
 	// The list is the user's file. Rollback only reports where it disagrees.
-	own, err := list.Read(e.listPath())
+	own, err := list.Read(e.ListPath())
 	if err != nil {
 		return err
 	}
@@ -373,7 +373,7 @@ func runRollback(cmd *cobra.Command, opts Options, args []string) error {
 			warn(
 				cmd.ErrOrStderr(),
 				"%s still lists %s, so `oku sync` will install it again. Run `oku remove %s` to drop it.",
-				e.listPath(),
+				e.ListPath(),
 				name,
 				name,
 			)
@@ -391,7 +391,7 @@ func runRollback(cmd *cobra.Command, opts Options, args []string) error {
 				cmd.ErrOrStderr(),
 				"%s asks version %q of %s, which leaves out %s, so `oku sync` will move it again. "+
 					"Set version = %q to keep it.",
-				e.listPath(),
+				e.ListPath(),
 				entry.Version,
 				pkg.Name,
 				pkg.Version,
@@ -416,7 +416,7 @@ func runRollback(cmd *cobra.Command, opts Options, args []string) error {
 			warn(
 				cmd.ErrOrStderr(),
 				"%s does not list %s, so `oku sync` will remove it again. Run `oku add %s` to keep it.",
-				e.listPath(),
+				e.ListPath(),
 				pkg.Name,
 				add,
 			)

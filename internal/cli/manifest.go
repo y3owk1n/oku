@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/y3owk1n/oku/internal/infer"
+	"github.com/y3owk1n/oku/internal/install"
 	"github.com/y3owk1n/oku/internal/list"
 	"github.com/y3owk1n/oku/internal/manifest"
 	"github.com/y3owk1n/oku/internal/platform"
@@ -54,7 +55,7 @@ this machine to find the executable, so run it where a release asset exists.`,
 			}
 
 			r, err := ref.Parse(from)
-			if err != nil || r.Kind != ref.Forge && !fromRegistry(r.Kind) ||
+			if err != nil || r.Kind != ref.Forge && !install.FromRegistry(r.Kind) ||
 				r.Fragment != "" || r.Version != "" {
 				return fmt.Errorf(
 					"--from %q: want owner/repo or a ref such as codeberg:owner/repo, "+
@@ -73,18 +74,18 @@ this machine to find the executable, so run it where a release asset exists.`,
 				inferred infer.Inferred
 			)
 
-			if write := e.inferrerOf(r.Kind); write != nil {
+			if write := e.InferrerOf(r.Kind); write != nil {
 				all, listErr := e.mergedList(cmd, opts)
 				if listErr != nil {
 					return listErr
 				}
 
-				e.runtimes = all.runtimes
-				text, err = write(cmd.Context(), opts.InstallOptions, request{ref: r})
+				e.Runtimes = all.runtimes
+				text, err = write(cmd.Context(), opts.Options, install.Request{Ref: r})
 			} else {
 				// A published manifest serves every platform, so init opens an
 				// asset for each, where add opens them for the lock's.
-				inferred, err = e.inferrer(opts.InstallOptions).Manifest(
+				inferred, err = e.Inferrer(opts.Options).Manifest(
 					cmd.Context(), r.Scheme, r.Location, platform.Host(),
 					infer.Options{Platforms: platform.All()},
 				)
@@ -323,7 +324,7 @@ publishes an integrity.`,
 				return err
 			}
 
-			sum, integrity, err := e.store().Hashes(cmd.Context(), at)
+			sum, integrity, err := e.Store().Hashes(cmd.Context(), at)
 			if err != nil {
 				return err
 			}
@@ -418,7 +419,7 @@ func runBump(cmd *cobra.Command, opts Options, file, repo, prefix, to string) er
 		return err
 	}
 
-	release, err := e.resolver(opts.InstallOptions).Pick(cmd.Context(), manifest.Version{
+	release, err := e.Resolver(opts.Options).Pick(cmd.Context(), manifest.Version{
 		From: from, Repo: repo, StripPrefix: prefix,
 	}, to)
 	if err != nil {
@@ -493,7 +494,7 @@ func runBump(cmd *cobra.Command, opts Options, file, repo, prefix, to string) er
 			continue
 		}
 
-		digest, err := e.store().Digest(cmd.Context(), expanded.URL)
+		digest, err := e.Store().Digest(cmd.Context(), expanded.URL)
 		if err != nil {
 			return fmt.Errorf("artifact[%d]: %w", i, err)
 		}
@@ -581,7 +582,7 @@ func runManifestTest(
 
 	// The release age and trust checks read the user's own list, as oku add
 	// --global does. So oku builds them before e.config points at the scratch.
-	own, err := list.Read(e.listPath())
+	own, err := list.Read(e.ListPath())
 	if err != nil {
 		return err
 	}
@@ -607,18 +608,18 @@ func runManifestTest(
 	// is safe and saves downloads. The build uses the same network policy,
 	// Sigstore checks and OSV lookups as an install.
 	e.useServices(opts)
-	e.config, e.data, e.root = scratch+"/config", scratch+"/data", scratch+"/data"
+	e.Config, e.data, e.Root = scratch+"/config", scratch+"/data", scratch+"/data"
 	out := cmd.OutOrStdout()
 
-	got, err := e.install(cmd.Context(), opts.InstallOptions, request{
-		ref:        r,
-		fromSource: m.BuildsOn(platform.Host()),
-		releaseAge: age,
-		approve:    e.approver(cmd, opts, flags),
-		checkAge:   checkAge,
-		checkTrust: checkTrust,
-		log:        buildLog(cmd, flags),
-		progress: func(step, total int, kind string, err error) {
+	got, err := e.Install(cmd.Context(), opts.Options, install.Request{
+		Ref:        r,
+		FromSource: m.BuildsOn(platform.Host()),
+		ReleaseAge: age,
+		Approve:    e.approver(cmd, opts, flags),
+		CheckAge:   checkAge,
+		CheckTrust: checkTrust,
+		Log:        buildLog(cmd, flags),
+		Progress: func(step, total int, kind string, err error) {
 			s := ui.For(out)
 			result := s.Pick(s.Check(), "ok")
 
@@ -637,15 +638,15 @@ func runManifestTest(
 	reportNotes(cmd.ErrOrStderr(), got)
 	reportCache(cmd.ErrOrStderr(), got)
 
-	strategy := got.lock.Platforms[platform.Host().String()].Strategy
-	finished(out, "%s %s works on %s (%s)", got.lock.Name, got.lock.Version, platform.Host(), strategy)
+	strategy := got.Lock.Platforms[platform.Host().String()].Strategy
+	finished(out, "%s %s works on %s (%s)", got.Lock.Name, got.Lock.Version, platform.Host(), strategy)
 
 	for _, sub := range []string{"bin", "share/man", "share/completions"} {
 		_ = filepath.WalkDir(
-			filepath.Join(got.profile.StorePath, sub),
+			filepath.Join(got.Profile.StorePath, sub),
 			func(path string, entry fs.DirEntry, err error) error {
 				if err == nil && !entry.IsDir() {
-					rel, _ := filepath.Rel(got.profile.StorePath, path)
+					rel, _ := filepath.Rel(got.Profile.StorePath, path)
 					fmt.Fprintf(out, "  %s\n", filepath.ToSlash(rel))
 				}
 
@@ -655,7 +656,7 @@ func runManifestTest(
 	}
 
 	if keep {
-		finished(out, "kept %s", got.profile.StorePath)
+		finished(out, "kept %s", got.Profile.StorePath)
 	}
 
 	return nil

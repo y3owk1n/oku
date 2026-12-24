@@ -6,14 +6,15 @@ import (
 	"slices"
 
 	"github.com/y3owk1n/oku/internal/host"
+	"github.com/y3owk1n/oku/internal/install"
 )
 
 // hostOf returns the [host] requirements of the package name and its deps.
 // Each one is named after the package and listed once.
-func hostOf(name string, got installed) []host.Requirement {
+func hostOf(name string, got install.Result) []host.Requirement {
 	var reqs []host.Requirement
 
-	for _, r := range got.host {
+	for _, r := range got.Host {
 		r.Package = name
 		if !slices.ContainsFunc(reqs, func(have host.Requirement) bool { return sameChecks(have, r) }) {
 			reqs = append(reqs, r)
@@ -28,7 +29,7 @@ func jobsHost(jobs []*job) []host.Requirement {
 	var reqs []host.Requirement
 
 	for _, j := range jobs {
-		if j.err == nil && !j.got.lockOnly {
+		if j.err == nil && !j.got.LockOnly {
 			reqs = append(reqs, hostOf(j.name, j.got)...)
 		}
 	}
@@ -59,7 +60,7 @@ func missingHost(opts Options, reqs []host.Requirement) (lacking, unchecked []st
 		}
 	}
 
-	system := opts.hostSystem()
+	system := opts.HostSystem()
 
 	for _, g := range groups {
 		missing, err := system.Check([]host.Requirement{g.req})

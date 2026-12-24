@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/y3owk1n/oku/internal/install"
 	"github.com/y3owk1n/oku/internal/list"
 	"github.com/y3owk1n/oku/internal/lock"
 	"github.com/y3owk1n/oku/internal/platform"
@@ -62,11 +63,11 @@ oku.toml yet.`,
 			var a *adoption
 
 			if len(args) == 1 {
-				if e.project != "" {
+				if e.Project != "" {
 					return fmt.Errorf(
 						"`oku sync <list-ref>` sets up the global list, and this is the project %s\n"+
 							"add the ref to the project's include array, or pass --global",
-						e.project,
+						e.Project,
 					)
 				}
 
@@ -149,34 +150,34 @@ type adoption struct {
 
 // unfitError says that sync left out a package on the platforms it has no
 // artifact or build for, and gives the line of oku.toml that says so.
-func (e env) unfitError(l listed, name string, got installed) error {
+func (e env) unfitError(l listed, name string, got install.Result) error {
 	where := "sync left it out there"
-	if slices.Contains(got.unsupported, platform.Host()) {
+	if slices.Contains(got.Unsupported, platform.Host()) {
 		where = "sync did not install it"
 	}
 
-	if len(got.when) == 0 {
+	if len(got.When) == 0 {
 		return fmt.Errorf(
 			"%s has no artifact or build for %s, so %s\n"+
 				"it has none for any platform its when matches, so remove it from the list",
-			name, platformNames(got.unsupported), where,
+			name, install.PlatformNames(got.Unsupported), where,
 		)
 	}
 
 	entry := l.entry
-	entry.When = got.when
+	entry.When = got.When
 
 	if l.from != "" {
 		return fmt.Errorf(
 			"%s has no artifact or build for %s, so %s\n"+
 				"the list %s declares it, and its entry there needs when = %s",
-			name, platformNames(got.unsupported), where, l.from, got.when.TOML(),
+			name, install.PlatformNames(got.Unsupported), where, l.from, got.When.TOML(),
 		)
 	}
 
 	return fmt.Errorf(
 		"%s has no artifact or build for %s, so %s\nchange its line in %s to\n  %s",
-		name, platformNames(got.unsupported), where, e.listPath(), list.Line(name, entry),
+		name, install.PlatformNames(got.Unsupported), where, e.ListPath(), list.Line(name, entry),
 	)
 }
 
@@ -188,12 +189,12 @@ func reportGained(
 	own *list.List,
 	name string,
 	when platform.When,
-	got installed,
+	got install.Result,
 ) {
 	var gained []platform.Platform
 
 	for _, p := range append([]platform.Platform{platform.Host()}, own.LockPlatforms...) {
-		if !when.Matches(p) && slices.Contains(got.support, p) && !slices.Contains(gained, p) {
+		if !when.Matches(p) && slices.Contains(got.Support, p) && !slices.Contains(gained, p) {
 			gained = append(gained, p)
 		}
 	}
@@ -201,7 +202,7 @@ func reportGained(
 	if len(gained) > 0 {
 		warn(
 			w, "%s %s has an artifact or a build for %s, which its when leaves out",
-			name, got.lock.VersionOn(platform.Host().String()), platformNames(gained),
+			name, got.Lock.VersionOn(platform.Host().String()), install.PlatformNames(gained),
 		)
 	}
 }
@@ -234,7 +235,7 @@ func needsLock(
 	}
 
 	if fromSource && slices.ContainsFunc(platforms, func(p platform.Platform) bool {
-		return previous.Platforms[p.String()].Strategy != strategyBuild
+		return previous.Platforms[p.String()].Strategy != install.StrategyBuild
 	}) {
 		return true
 	}
@@ -276,10 +277,10 @@ func buildLog(cmd *cobra.Command, flags *buildFlags) io.Writer {
 // job is one package to install, and what install gave for it.
 type job struct {
 	name          string
-	req           request
+	req           install.Request
 	fresh         bool
 	locksManifest bool
-	got           installed
+	got           install.Result
 	err           error
 }
 
@@ -288,7 +289,7 @@ type job struct {
 // any other result.
 func (j *job) drift() (accepts string, err error) {
 	switch {
-	case errors.Is(j.err, errManifestChanged):
+	case errors.Is(j.err, install.ErrManifestChanged):
 		return "it", fmt.Errorf("%s: %w", j.name, j.err)
 	case errors.Is(j.err, store.ErrVendorChanged):
 		return "what it downloads now", j.err
@@ -339,31 +340,31 @@ func driftError(jobs []*job, updating []string) error {
 // "~" for a rebuild, "·" for a pin on another platform, and "" when nothing
 // changed.
 func (j *job) row(s ui.Style, host platform.Platform) (kind, version, note string) {
-	previous, got := j.req.previous, j.got
-	version = got.lock.VersionOn(host.String())
+	previous, got := j.req.Previous, j.got
+	version = got.Lock.VersionOn(host.String())
 
 	switch {
-	case j.req.rebuild:
+	case j.req.Rebuild:
 		return "~", version, "built again"
-	case j.got.lockOnly && got.lock.Name == "":
+	case j.got.LockOnly && got.Lock.Name == "":
 		// A package that fits no platform has nothing pinned to show.
 		return "", "", ""
-	case j.got.lockOnly:
+	case j.got.LockOnly:
 		return "·", version, "pinned and not installed on " + host.String()
 	case !j.locksManifest:
 		return "+", version, ""
 	case previous.VersionOn(host.String()) != version:
 		return "^", previous.VersionOn(host.String()) + " " + s.Arrow() + " " + version, ""
-	case previous.ManifestSHA256 != got.lock.ManifestSHA256:
+	case previous.ManifestSHA256 != got.Lock.ManifestSHA256:
 		return "~", version, "manifest changed"
 	case previous.Platforms[host.String()] != (lock.Platform{}) &&
-		previous.Platforms[host.String()].SHA256 != got.lock.Platforms[host.String()].SHA256:
+		previous.Platforms[host.String()].SHA256 != got.Lock.Platforms[host.String()].SHA256:
 		return "~", version, "checksum changed"
 	}
 
 	// A platform with a version of its own may move while the host stays.
-	for _, key := range slices.Sorted(maps.Keys(got.lock.Platforms)) {
-		was, now := previous.Platforms[key].Version, got.lock.Platforms[key].Version
+	for _, key := range slices.Sorted(maps.Keys(got.Lock.Platforms)) {
+		was, now := previous.Platforms[key].Version, got.Lock.Platforms[key].Version
 		if was != "" && now != was {
 			return "·", version, key + " " + was + " " + s.Arrow() + " " + now
 		}

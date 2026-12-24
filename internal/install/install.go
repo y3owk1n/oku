@@ -1,4 +1,7 @@
-package cli
+// Package install fetches a manifest, picks a release, checks it, and puts the
+// package and its deps in the store. It prints nothing and asks the user nothing.
+// internal/cli does both.
+package install
 
 import (
 	"cmp"
@@ -29,186 +32,188 @@ import (
 	"github.com/y3owk1n/oku/internal/store"
 )
 
+// The values of lock.Platform.Strategy.
 const (
-	strategyArtifact = "artifact"
-	strategyBuild    = "build"
+	StrategyArtifact = "artifact"
+	StrategyBuild    = "build"
 )
 
-var errManifestChanged = errors.New("the manifest changed since oku.lock was written")
+// ErrManifestChanged reports a manifest whose hash is not Request.WantManifest.
+var ErrManifestChanged = errors.New("the manifest changed since oku.lock was written")
 
-// installed is one package after oku fetched its manifest and realized it.
-type installed struct {
-	profile profile.Package
-	lock    lock.Package
-	// closure holds the store paths of every dep, direct and indirect.
-	closure  []string
-	firstUse bool
-	// firstUseOthers names the other platforms whose download oku trusted.
-	firstUseOthers []string
-	// inferred is the manifest text when oku inferred it during this install.
-	inferred string
-	// bins are the programs of an inferred manifest, and found the other
+// Result is one package after oku fetched its manifest and realized it.
+type Result struct {
+	Profile profile.Package
+	Lock    lock.Package
+	// Closure holds the store paths of every dep, direct and indirect.
+	Closure  []string
+	FirstUse bool
+	// FirstUseOthers names the other platforms whose download oku trusted.
+	FirstUseOthers []string
+	// Inferred is the manifest text when oku inferred it during this install.
+	Inferred string
+	// Bins are the programs of an inferred manifest, and Found the other
 	// programs beside them that it leaves out.
-	bins, found []string
-	// unsupported holds the platforms install was asked for that the manifest
-	// has no artifact and no build for. when is then the entry's when narrowed to
+	Bins, Found []string
+	// Unsupported holds the platforms Install was asked for that the manifest
+	// has no artifact and no build for. When is then the entry's when narrowed to
 	// the platforms it fits, or empty when it fits none of them.
-	unsupported []platform.Platform
-	when        platform.When
-	// support holds every platform the manifest has an artifact or a build for.
-	support []platform.Platform
-	// lockOnly says that nothing was installed, since the manifest does not fit
+	Unsupported []platform.Platform
+	When        platform.When
+	// Support holds every platform the manifest has an artifact or a build for.
+	Support []platform.Platform
+	// LockOnly says that nothing was installed, since the manifest does not fit
 	// the host or the request only locks.
-	lockOnly bool
-	// unsandboxed says why the build ran without the sandbox, or is empty.
-	unsandboxed string
-	// substituted reports that the package came from a cache, and cacheNotes
+	LockOnly bool
+	// Unsandboxed says why the build ran without the sandbox, or is empty.
+	Unsandboxed string
+	// Substituted reports that the package came from a cache, and CacheNotes
 	// lists the cache entries oku ignored. Both cover the deps too.
-	substituted []string
-	cacheNotes  []string
+	Substituted []string
+	CacheNotes  []string
 	// unnamedScripts are the packages of an npm step whose install scripts did
 	// not run, since its scripts does not name them.
 	unnamedScripts []string
-	// host holds the [host] requirements of the package and its deps that match
+	// Host holds the [host] requirements of the package and its deps that match
 	// the machine.
-	host []host.Requirement
-	// notes are warnings about the manifest, for the deps too: a key this oku
+	Host []host.Requirement
+	// Notes are warnings about the manifest, for the deps too: a key this oku
 	// does not know, and a store package that a build loads without naming it in
 	// runtime.deps.
-	notes []string
-	// ageUnknown lists the versions that oku picked while their source gives no
+	Notes []string
+	// AgeUnknown lists the versions that oku picked while their source gives no
 	// release time, so the minimum release age could not check them.
-	ageUnknown []string
-	// notTaken is the version oku did not take for that reason, keeping the
+	AgeUnknown []string
+	// NotTaken is the version oku did not take for that reason, keeping the
 	// locked one, or empty.
-	notTaken string
-	// notApproved says why the package kept its locked version, when the build
+	NotTaken string
+	// NotApproved says why the package kept its locked version, when the build
 	// of the new one was not approved, or is empty.
-	notApproved string
-	// malwareUnchecked is the version that oku could not ask OSV about, and
+	NotApproved string
+	// MalwareUnchecked is the version that oku could not ask OSV about, and
 	// why, or is empty.
-	malwareUnchecked string
+	MalwareUnchecked string
 }
 
-// errNotTaken reports a version whose source gives no release time and that
+// ErrNotTaken reports a version whose source gives no release time and that
 // [lock] unknown_release_age, or the user's answer, turned down.
-var errNotTaken = errors.New("not taken")
+var ErrNotTaken = errors.New("not taken")
 
-// fitMode says what install does with a platform that the manifest has no
+// FitMode says what Install does with a platform that the manifest has no
 // artifact and no build for.
-type fitMode int
+type FitMode int
 
 const (
-	// fitStrict makes it an error, as for a dep, `oku shell` and `manifest test`.
-	fitStrict fitMode = iota
-	// fitNarrow leaves it out, and the result has the narrowed when, which add
+	// FitStrict makes it an error, as for a dep, `oku shell` and `manifest test`.
+	FitStrict FitMode = iota
+	// FitNarrow leaves it out, and the result has the narrowed when, which add
 	// and update write to the list. A package that fits none is an error.
-	fitNarrow
-	// fitReport leaves it out, and sync reports the package. A package that fits
+	FitNarrow
+	// FitReport leaves it out, and sync reports the package. A package that fits
 	// none keeps its lock entry and installs nothing.
-	fitReport
+	FitReport
 )
 
-// request says what install should fetch and what it must match.
-type request struct {
-	ref ref.Ref
-	// commit pins where the manifest is read from. Empty means the newest.
-	commit string
-	// previous is the package's current lock entry, or the zero value.
-	previous lock.Package
-	// wantManifest is the manifest hash to insist on. A different one returns
-	// errManifestChanged before anything is downloaded. Empty accepts any.
-	wantManifest string
-	// acceptDigest lets a digest stated by the manifest replace the one pinned in
-	// previous. "oku update" sets it.
-	acceptDigest bool
-	// acceptKey lets the manifest's signing key differ from the one pinned in
-	// previous. "--accept-key" sets it.
-	acceptKey bool
-	// acceptWeaker lets oku check a download more weakly than it checked the one
-	// pinned in previous. "--accept-weaker-check" sets it.
-	acceptWeaker bool
-	// signingKey and signerWorkflow are the signer that the list pins for the
+// Request says what Install should fetch and what it must match.
+type Request struct {
+	Ref ref.Ref
+	// Commit pins where the manifest is read from. Empty means the newest.
+	Commit string
+	// Previous is the package's current lock entry, or the zero value.
+	Previous lock.Package
+	// WantManifest is the manifest hash to insist on. A different one returns
+	// ErrManifestChanged before anything is downloaded. Empty accepts any.
+	WantManifest string
+	// AcceptDigest lets a digest stated by the manifest replace the one pinned in
+	// Previous. "oku update" sets it.
+	AcceptDigest bool
+	// AcceptKey lets the manifest's signing key differ from the one pinned in
+	// Previous. "--accept-key" sets it.
+	AcceptKey bool
+	// AcceptWeaker lets oku check a download more weakly than it checked the one
+	// pinned in Previous. "--accept-weaker-check" sets it.
+	AcceptWeaker bool
+	// SigningKey and SignerWorkflow are the signer that the list pins for the
 	// package, in place of the manifest's at the first install.
-	signingKey, signerWorkflow string
-	// keepVersion installs the version in previous without listing versions
+	SigningKey, SignerWorkflow string
+	// KeepVersion installs the version in Previous without listing versions
 	// again. "oku sync" sets it.
-	keepVersion bool
-	// asset and bins name the asset and the programs for an inferred manifest.
+	KeepVersion bool
+	// Asset and Bins name the asset and the programs for an inferred manifest.
 	// "--asset" and "--bin", or the list entry, set them.
-	asset string
-	bins  []string
-	// name is the package's name in the list, which an inferred manifest takes.
-	name string
-	// verbose adds the inferred manifest to an error from it.
-	verbose bool
-	// service enables the package's services.
-	service bool
-	// system puts the package's apps, fonts and services in system scope.
-	system bool
-	// runAs is the list's run_as for the package's system services.
-	runAs string
-	// fromSource builds even when a prebuilt artifact fits the host.
-	fromSource bool
-	// platforms are the platforms besides the host that the lock entry covers.
-	// With strictPlatforms, one that install cannot pin is an error and sync pins
+	Asset string
+	Bins  []string
+	// Name is the package's name in the list, which an inferred manifest takes.
+	Name string
+	// Verbose adds the inferred manifest to an error from it.
+	Verbose bool
+	// Service enables the package's services.
+	Service bool
+	// System puts the package's apps, fonts and services in system scope.
+	System bool
+	// RunAs is the list's run_as for the package's system services.
+	RunAs string
+	// FromSource builds even when a prebuilt artifact fits the host.
+	FromSource bool
+	// Platforms are the platforms besides the host that the lock entry covers.
+	// With StrictPlatforms, one that Install cannot pin is an error and sync pins
 	// the missing ones too. Without it, add and update pin the ones they can.
-	platforms       []platform.Platform
-	strictPlatforms bool
-	// releaseAge passes over versions released less than this long ago when oku
+	Platforms       []platform.Platform
+	StrictPlatforms bool
+	// ReleaseAge passes over versions released less than this long ago when oku
 	// picks one. Deps inherit it. Zero takes the newest.
-	releaseAge time.Duration
-	// rebuild builds the package again when the store holds its build. "sync
+	ReleaseAge time.Duration
+	// Rebuild builds the package again when the store holds its build. "sync
 	// --rebuild" sets it. Deps do not inherit it.
-	rebuild bool
-	// lockOnly pins the package for platforms and installs nothing. sync sets it
+	Rebuild bool
+	// LockOnly pins the package for platforms and installs nothing. sync sets it
 	// for a package whose when leaves out the host.
-	lockOnly bool
+	LockOnly bool
 	// npmScripts names the packages whose install scripts the manifest that oku
 	// translates from an npm: ref runs.
 	npmScripts []string
-	// when is the list entry's when, and fit says what install does with a
+	// When is the list entry's when, and Fit says what Install does with a
 	// platform the manifest has no artifact or build for.
-	when platform.When
-	fit  fitMode
-	// approve decides whether a manifest may run its build commands, or, with an
+	When platform.When
+	Fit  FitMode
+	// Approve decides whether a manifest may run its build commands, or, with an
 	// artifact, the command that generates the artifact's completions.
-	approve func(m *manifest.Manifest, host platform.Platform, a *manifest.Artifact) error
-	// checkAge decides whether oku takes a version of the package called name
+	Approve func(m *manifest.Manifest, host platform.Platform, a *manifest.Artifact) error
+	// CheckAge decides whether oku takes a version of the package called name
 	// whose source gives no release time, and whether to say that it took it
 	// unchecked. locked is the version the package keeps when it does not, or
-	// empty. An error that wraps errNotTaken refuses the version. Nil takes it
+	// empty. An error that wraps ErrNotTaken refuses the version. Nil takes it
 	// and says so.
-	checkAge func(name, version, locked string) (note bool, err error)
-	// checkTrust decides whether oku trusts the first download of version of the
+	CheckAge func(name, version, locked string) (note bool, err error)
+	// CheckTrust decides whether oku trusts the first download of version of the
 	// package called name for p, which nothing states a digest for. Nil trusts
-	// it. An error that wraps errNotApproved keeps a locked version.
-	checkTrust func(name, version string, p platform.Platform) error
-	// log receives the output of build commands, or is nil.
-	log io.Writer
+	// it. A NotApprovedError keeps a locked version.
+	CheckTrust func(name, version string, p platform.Platform) error
+	// Log receives the output of build commands, or is nil.
+	Log io.Writer
 	// constraint limits the version of a dep, as a range such as ">=3" or a
-	// prefix such as "22", as Pick reads it. A version pin in ref overrides it.
+	// prefix such as "22", as Pick reads it. A version pin in Ref overrides it.
 	constraint string
-	// progress reports each build step of this package, and may be nil. Deps do
+	// Progress reports each build step of this package, and may be nil. Deps do
 	// not inherit it.
-	progress func(step, total int, kind string, err error)
+	Progress func(step, total int, kind string, err error)
 	// stack holds the refs being installed above this one. A ref that is already
 	// in it is a dependency cycle.
 	stack []string
-	// root names the package of the list that this install belongs to.
-	root string
-	// deps holds the deps this run installs, so packages that share a dep install
-	// it once. With nil, install installs every dep again.
-	deps *depCache
+	// Root names the package of the list that this install belongs to.
+	Root string
+	// Deps holds the deps this run installs, so packages that share a dep install
+	// it once. With nil, Install installs every dep again.
+	Deps *DepCache
 }
 
 // buildMu lets one package build at a time. A build uses every core, and its
 // approval prompt needs the terminal to itself.
 var buildMu sync.Mutex
 
-// depCache shares deps between the packages of one run, which install in
+// DepCache shares deps between the packages of one run, which install in
 // parallel.
-type depCache struct {
+type DepCache struct {
 	mu      sync.Mutex
 	entries map[string]*depEntry
 	// waiting holds the key each root waits for. A cycle between the deps of two
@@ -219,16 +224,17 @@ type depCache struct {
 type depEntry struct {
 	root string
 	done chan struct{}
-	got  installed
+	got  Result
 	err  error
 }
 
-func newDepCache() *depCache {
-	return &depCache{entries: map[string]*depEntry{}, waiting: map[string]string{}}
+// NewDepCache returns an empty DepCache for one run.
+func NewDepCache() *DepCache {
+	return &DepCache{entries: map[string]*depEntry{}, waiting: map[string]string{}}
 }
 
 // do returns what install gives for key, and runs install once for all roots.
-func (c *depCache) do(root, key string, install func() (installed, error)) (installed, error) {
+func (c *DepCache) do(root, key string, install func() (Result, error)) (Result, error) {
 	if c == nil {
 		return install()
 	}
@@ -244,7 +250,7 @@ func (c *depCache) do(root, key string, install func() (installed, error)) (inst
 		got, err := install()
 
 		// Only the first package reports the dep's cache notes.
-		entry.got = installed{profile: got.profile, lock: got.lock, closure: got.closure}
+		entry.got = Result{Profile: got.Profile, Lock: got.Lock, Closure: got.Closure}
 		entry.err = err
 		close(entry.done)
 
@@ -263,7 +269,7 @@ func (c *depCache) do(root, key string, install func() (installed, error)) (inst
 		if at.root == root {
 			c.mu.Unlock()
 
-			return installed{}, errors.New("dependency cycle between the deps of two packages")
+			return Result{}, errors.New("dependency cycle between the deps of two packages")
 		}
 
 		next, waits := c.entries[c.waiting[at.root]]
@@ -286,74 +292,74 @@ func (c *depCache) do(root, key string, install func() (installed, error)) (inst
 	return entry.got, entry.err
 }
 
-// install fetches the manifest, realizes the host's artifact and returns the
+// Install fetches the manifest, realizes the host's artifact and returns the
 // profile and lock entries for it. It changes the store only. When the user
 // does not approve the build of a new version of a package that oku.lock holds,
 // the package keeps its locked version and the rest of the command goes on.
-func (e installer) install(ctx context.Context, opts InstallOptions, req request) (installed, error) {
+func (e Installer) Install(ctx context.Context, opts Options, req Request) (Result, error) {
 	got, err := e.installOnce(ctx, opts, req)
 
-	previous := req.previous
-	if !errors.Is(err, errNotApproved) || req.keepVersion || previous.Version == "" ||
-		previous.Ref != req.ref.String() {
+	previous := req.Previous
+	if !errors.Is(err, errNotApproved) || req.KeepVersion || previous.Version == "" ||
+		previous.Ref != req.Ref.String() {
 		return got, err
 	}
 
 	// The locked version installs from the manifest the lock pins, whose build
 	// was approved when it was locked.
 	locked := req
-	locked.keepVersion, locked.commit, locked.acceptDigest = true, previous.Commit, false
-	locked.wantManifest = previous.ManifestSHA256
+	locked.KeepVersion, locked.Commit, locked.AcceptDigest = true, previous.Commit, false
+	locked.WantManifest = previous.ManifestSHA256
 
 	got, lockedErr := e.installOnce(ctx, opts, locked)
 	if lockedErr != nil {
-		return installed{}, err
+		return Result{}, err
 	}
 
-	if declined := (notApprovedError{}); errors.As(err, &declined) {
-		got.notApproved = cmp.Or(declined.kept, fmt.Sprintf(
-			"the build of %s was not approved, since %s", declined.version, declined.why,
+	if declined := (NotApprovedError{}); errors.As(err, &declined) {
+		got.NotApproved = cmp.Or(declined.Kept, fmt.Sprintf(
+			"the build of %s was not approved, since %s", declined.Version, declined.Why,
 		))
 	}
 
 	return got, nil
 }
 
-func (e installer) installOnce(ctx context.Context, opts InstallOptions, req request) (installed, error) {
-	fetched, inferred, err := e.manifestData(ctx, opts, req)
+func (e Installer) installOnce(ctx context.Context, opts Options, req Request) (Result, error) {
+	fetched, inferred, err := e.ManifestData(ctx, opts, req)
 	if err != nil {
-		return installed{}, err
+		return Result{}, err
 	}
 
-	m, err := manifest.Parse(fetched.Data, req.ref.String())
+	m, err := manifest.Parse(fetched.Data, req.Ref.String())
 	if err != nil {
-		return installed{}, err
+		return Result{}, err
 	}
 
 	// install drops a platform that the manifest has no artifact and no build
 	// for from the request, so the rest of the list still installs there.
-	fits, unsupported := supportedTargets(m, req)
-	if req.fit == fitStrict {
+	fits, unsupported := SupportedTargets(m, req)
+	if req.Fit == FitStrict {
 		unsupported = nil
 	}
 
 	if len(unsupported) > 0 && len(fits) == 0 {
-		if req.fit == fitNarrow {
-			return installed{}, noSupportError(m, unsupported)
+		if req.Fit == FitNarrow {
+			return Result{}, NoSupportError(m, unsupported)
 		}
 
 		// sync keeps what oku.lock pins, installs nothing, and reports the package.
-		return installed{
-			lock: req.previous, lockOnly: true, unsupported: unsupported,
-			when: narrowedWhen(m, req.when), notes: unknownNotes(m),
+		return Result{
+			Lock: req.Previous, LockOnly: true, Unsupported: unsupported,
+			When: narrowedWhen(m, req.When), Notes: unknownNotes(m),
 		}, nil
 	}
 
 	if len(unsupported) > 0 {
-		req.platforms = slices.DeleteFunc(slices.Clone(req.platforms), func(p platform.Platform) bool {
+		req.Platforms = slices.DeleteFunc(slices.Clone(req.Platforms), func(p platform.Platform) bool {
 			return !m.Supports(p)
 		})
-		req.lockOnly = req.lockOnly || !m.Supports(platform.Host())
+		req.LockOnly = req.LockOnly || !m.Supports(platform.Host())
 	}
 
 	got, err := e.installFrom(ctx, opts, req, fetched, inferred.Text)
@@ -361,39 +367,39 @@ func (e installer) installOnce(ctx context.Context, opts InstallOptions, req req
 	// The tree of an npm: package holds packages with install scripts, which a
 	// program may need. oku translates it again with them named, and the build
 	// approval lists them before any runs.
-	if err == nil && req.ref.Kind == ref.NPM && req.npmScripts == nil && len(got.unnamedScripts) > 0 {
+	if err == nil && req.Ref.Kind == ref.NPM && req.npmScripts == nil && len(got.unnamedScripts) > 0 {
 		req.npmScripts = got.unnamedScripts
 
-		return e.install(ctx, opts, req)
+		return e.Install(ctx, opts, req)
 	}
 
 	// The user never saw an inferred manifest, so an error from it says what oku
 	// chose and what to type instead.
 	if err != nil && inferred.Text != "" {
-		return installed{}, fmt.Errorf("%w\n%s", err, inferredHints(req, inferred))
+		return Result{}, fmt.Errorf("%w\n%s", err, InferredHints(req, inferred))
 	}
 
-	got.bins, got.found = inferred.Bins, inferred.Found
-	got.lockOnly = req.lockOnly
-	got.notes = append(unknownNotes(m), got.notes...)
-	got.support = slices.DeleteFunc(platform.All(), func(p platform.Platform) bool {
+	got.Bins, got.Found = inferred.Bins, inferred.Found
+	got.LockOnly = req.LockOnly
+	got.Notes = append(unknownNotes(m), got.Notes...)
+	got.Support = slices.DeleteFunc(platform.All(), func(p platform.Platform) bool {
 		return !m.Supports(p)
 	})
 
 	if len(unsupported) > 0 {
-		got.unsupported = unsupported
-		got.when = narrowedWhen(m, req.when)
+		got.Unsupported = unsupported
+		got.When = narrowedWhen(m, req.When)
 	}
 
 	return got, err
 }
 
-// supportedTargets splits the platforms install works for, the host unless
+// SupportedTargets splits the platforms install works for, the host unless
 // req only locks and the platforms of req, into those that m has an artifact
 // or a build for and the rest.
-func supportedTargets(m *manifest.Manifest, req request) (fits, unsupported []platform.Platform) {
-	targets := req.platforms
-	if !req.lockOnly {
+func SupportedTargets(m *manifest.Manifest, req Request) (fits, unsupported []platform.Platform) {
+	targets := req.Platforms
+	if !req.LockOnly {
 		targets = append([]platform.Platform{platform.Host()}, targets...)
 	}
 
@@ -420,9 +426,9 @@ func narrowedWhen(m *manifest.Manifest, when platform.When) platform.When {
 	return platform.Cover(left)
 }
 
-// noSupportError says that m fits none of the platforms oku works for, and
+// NoSupportError says that m fits none of the platforms oku works for, and
 // which ones it does fit.
-func noSupportError(m *manifest.Manifest, unsupported []platform.Platform) error {
+func NoSupportError(m *manifest.Manifest, unsupported []platform.Platform) error {
 	var has []string
 
 	for _, p := range platform.All() {
@@ -434,28 +440,28 @@ func noSupportError(m *manifest.Manifest, unsupported []platform.Platform) error
 	if len(has) == 0 {
 		return fmt.Errorf(
 			"%s has no artifact and no build for %s, nor for any other platform",
-			m.Package.Name, platformNames(unsupported),
+			m.Package.Name, PlatformNames(unsupported),
 		)
 	}
 
 	return fmt.Errorf(
 		"%s has no artifact or build for %s, only for %s",
-		m.Package.Name, platformNames(unsupported), strings.Join(has, ", "),
+		m.Package.Name, PlatformNames(unsupported), strings.Join(has, ", "),
 	)
 }
 
-// inferredHints tells the user what oku chose from the release and how to
+// InferredHints tells the user what oku chose from the release and how to
 // choose otherwise. With verbose it ends with the manifest.
-func inferredHints(req request, inferred infer.Inferred) string {
+func InferredHints(req Request, inferred infer.Inferred) string {
 	var b strings.Builder
 
-	if slices.Contains([]ref.Kind{ref.Cask, ref.Scoop, ref.Aqua, ref.Winget}, req.ref.Kind) {
-		fmt.Fprintf(&b, "oku translated %s into a manifest", req.ref)
+	if slices.Contains([]ref.Kind{ref.Cask, ref.Scoop, ref.Aqua, ref.Winget}, req.Ref.Kind) {
+		fmt.Fprintf(&b, "oku translated %s into a manifest", req.Ref)
 	} else {
-		fmt.Fprintf(&b, "oku inferred a manifest for %s from its release", req.ref)
+		fmt.Fprintf(&b, "oku inferred a manifest for %s from its release", req.Ref)
 	}
 
-	if !req.verbose {
+	if !req.Verbose {
 		b.WriteString(", --verbose prints it")
 	}
 
@@ -466,11 +472,11 @@ func inferredHints(req request, inferred infer.Inferred) string {
 	if len(inferred.Others) > 0 {
 		fmt.Fprintf(
 			&b, "\nthese fit too: %s\npick one with: oku add %s --asset %s",
-			strings.Join(inferred.Others, ", "), req.ref, inferred.Others[0],
+			strings.Join(inferred.Others, ", "), req.Ref, inferred.Others[0],
 		)
 	}
 
-	if req.verbose {
+	if req.Verbose {
 		fmt.Fprintf(&b, "\n\n%s", strings.TrimSpace(inferred.Text))
 	}
 
@@ -479,32 +485,32 @@ func inferredHints(req request, inferred infer.Inferred) string {
 
 // installFrom installs the manifest in fetched, which is inferred when oku
 // wrote it during this install.
-func (e installer) installFrom(
+func (e Installer) installFrom(
 	ctx context.Context,
-	opts InstallOptions,
-	req request,
+	opts Options,
+	req Request,
 	fetched ref.Fetched,
 	inferred string,
-) (installed, error) {
-	m, release, keep, unchecked, err := e.pickRelease(ctx, opts, req, fetched)
+) (Result, error) {
+	m, release, keep, unchecked, err := e.PickRelease(ctx, opts, req, fetched)
 	if err != nil {
-		return installed{}, err
+		return Result{}, err
 	}
 
 	notTaken, unchecked, err := gateAge(req, m, &release, keep, unchecked)
 	if err != nil {
-		return installed{}, err
+		return Result{}, err
 	}
 
 	malwareUnchecked, err := e.checkMalware(ctx, opts, req, release, keep)
 	if err != nil {
-		return installed{}, err
+		return Result{}, err
 	}
 
 	ctx = status.Scope(ctx, m.Package.Name+" "+m.Version.Value)
 
-	var got installed
-	if req.lockOnly {
+	var got Result
+	if req.LockOnly {
 		got, err = e.resolveOnly(ctx, opts, req, m, release, fetched, inferred)
 	} else {
 		got, err = e.installHere(ctx, opts, req, m, release, keep, fetched, inferred)
@@ -514,7 +520,7 @@ func (e installer) installFrom(
 		return got, err
 	}
 
-	got.ageUnknown, got.notTaken, got.malwareUnchecked = unchecked, notTaken, malwareUnchecked
+	got.AgeUnknown, got.NotTaken, got.MalwareUnchecked = unchecked, notTaken, malwareUnchecked
 
 	return got, nil
 }
@@ -524,18 +530,18 @@ func (e installer) installFrom(
 // version it did not take. When oku takes the release without knowing its age,
 // it adds the release's version to unchecked.
 func gateAge(
-	req request,
+	req Request,
 	m *manifest.Manifest,
 	release *resolve.Release,
 	keep bool,
 	unchecked []string,
 ) (string, []string, error) {
-	r, previous := req.ref, req.previous
+	r, previous := req.Ref, req.Previous
 
 	// A version named exactly skips the age, as it does in resolve.
 	exact := r.Version != "" && release.Version == r.Version
 
-	due := !keep && !exact && req.releaseAge > 0 && release.Published.IsZero() &&
+	due := !keep && !exact && req.ReleaseAge > 0 && release.Published.IsZero() &&
 		ageKnowable(m.Version) && release.Version != previous.Version
 	if !due {
 		return "", unchecked, nil
@@ -551,12 +557,12 @@ func gateAge(
 	note := true
 
 	var err error
-	if req.checkAge != nil {
-		note, err = req.checkAge(m.Package.Name, release.Version, locked)
+	if req.CheckAge != nil {
+		note, err = req.CheckAge(m.Package.Name, release.Version, locked)
 	}
 
 	switch {
-	case errors.Is(err, errNotTaken) && locked != "":
+	case errors.Is(err, ErrNotTaken) && locked != "":
 		notTaken := release.Version
 		*release = resolve.Release{
 			Version: previous.Version, Tag: cmp.Or(previous.Tag, previous.Version),
@@ -576,27 +582,27 @@ func gateAge(
 
 // checkMalware refuses a new version of a registry package that OSV lists as
 // malicious. When oku cannot ask, it returns why, and the install goes on.
-func (e installer) checkMalware(
+func (e Installer) checkMalware(
 	ctx context.Context,
-	opts InstallOptions,
-	req request,
+	opts Options,
+	req Request,
 	release resolve.Release,
 	keep bool,
 ) (string, error) {
-	r := req.ref
+	r := req.Ref
 
-	ecosystem := osvEcosystems[r.Kind]
-	if ecosystem == "" || keep || release.Version == req.previous.Version {
+	ecosystem := OSVEcosystems[r.Kind]
+	if ecosystem == "" || keep || release.Version == req.Previous.Version {
 		return "", nil
 	}
 
-	ids, err := e.osv(opts).Malicious(ctx, ecosystem, r.Location, release.Version)
+	ids, err := e.OSV(opts).Malicious(ctx, ecosystem, r.Location, release.Version)
 
 	switch {
 	case err != nil:
 		return fmt.Sprintf("%s: %v", release.Version, err), nil
 	case len(ids) > 0:
-		return "", maliciousError(r, release.Version, ids)
+		return "", MaliciousError(r, release.Version, ids)
 	}
 
 	return "", nil
@@ -605,8 +611,8 @@ func (e installer) checkMalware(
 // hostInstall is what the ways of installing a release on this machine share.
 type hostInstall struct {
 	ctx     context.Context
-	opts    InstallOptions
-	req     request
+	opts    Options
+	req     Request
 	m       *manifest.Manifest
 	release resolve.Release
 	host    platform.Platform
@@ -618,21 +624,21 @@ type hostInstall struct {
 
 // installHere installs release of m on this machine: its deps, then the
 // package from a cache, by a build or by a download.
-func (e installer) installHere(
+func (e Installer) installHere(
 	ctx context.Context,
-	opts InstallOptions,
-	req request,
+	opts Options,
+	req Request,
 	m *manifest.Manifest,
 	release resolve.Release,
 	keep bool,
 	fetched ref.Fetched,
 	inferred string,
-) (installed, error) {
-	r, previous, host := req.ref, req.previous, platform.Host()
+) (Result, error) {
+	r, previous, host := req.Ref, req.Previous, platform.Host()
 
-	artifact, build, err := hostStrategy(m, req, host)
+	artifact, build, err := HostStrategy(m, req, host)
 	if err != nil {
-		return installed{}, err
+		return Result{}, err
 	}
 
 	// oku installs deps first. A build links against its build deps, and every dep
@@ -644,10 +650,10 @@ func (e installer) installHere(
 	byHost[host.String()] = lock.Platform{}
 
 	if build {
-		byHost[host.String()] = lock.Platform{Strategy: strategyBuild}
+		byHost[host.String()] = lock.Platform{Strategy: StrategyBuild}
 	}
 
-	forBuild := buildDepsOf(m, byHost, req.fromSource)
+	forBuild := buildDepsOf(m, byHost, req.FromSource)
 
 	wanted, buildDeps := append(forBuild, m.Runtime.Deps...), 0
 	for _, dep := range forBuild {
@@ -658,7 +664,7 @@ func (e installer) installHere(
 
 	deps, err := e.installDeps(ctx, opts, req, fetched, wanted)
 	if err != nil {
-		return installed{}, err
+		return Result{}, err
 	}
 
 	h := &hostInstall{ctx: ctx, opts: opts, req: req, m: m, release: release, host: host, deps: &deps}
@@ -670,7 +676,7 @@ func (e installer) installHere(
 	)
 
 	// A locked build must download the same packages again. Update drops the pin.
-	if at := previous.Platforms[host.String()]; req.keepVersion &&
+	if at := previous.Platforms[host.String()]; req.KeepVersion &&
 		previous.ManifestSHA256 == m.SHA256 {
 		h.pinnedVendor = at.VendorSHA256
 	}
@@ -679,12 +685,12 @@ func (e installer) installHere(
 	// for. Update drops it only together with the version, or when the manifest
 	// now states a digest itself.
 	if at := previous.Platforms[host.String()]; previous.VersionOn(host.String()) == m.Version.Value &&
-		at.Strategy == strategyBuild && !req.acceptDigest {
+		at.Strategy == StrategyBuild && !req.AcceptDigest {
 		h.pinnedSource = at.SHA256
 	}
 
-	if req.rebuild && !build {
-		return installed{}, fmt.Errorf(
+	if req.Rebuild && !build {
+		return Result{}, fmt.Errorf(
 			"%s is a download on %s, and --rebuild is for a package that oku builds",
 			m.Package.Name, host,
 		)
@@ -693,27 +699,27 @@ func (e installer) installHere(
 	// A build checks its source archive the same way whether it runs here or
 	// comes from a cache.
 	if build {
-		h.sourceCheck = sourceVerified(m, release, host, h.pinnedSource != "", previous.Platforms[host.String()])
-		if err := req.checkVerified(host, h.sourceCheck); err != nil {
-			return installed{}, err
+		h.sourceCheck = SourceVerified(m, release, host, h.pinnedSource != "", previous.Platforms[host.String()])
+		if err := req.CheckVerified(host, h.sourceCheck); err != nil {
+			return Result{}, err
 		}
 
 		if h.sourceCheck == lock.VerifiedFirstUse && h.pinnedSource == "" {
 			if err := req.trust(m.Package.Name, m.Version.Value, host); err != nil {
-				return installed{}, err
+				return Result{}, err
 			}
 		}
 
 		buildMu.Lock()
 		defer buildMu.Unlock()
 
-		realized.Path = e.store().BuildPath(m, host, deps.prefixes)
+		realized.Path = e.Store().BuildPath(m, host, deps.prefixes)
 
 		// A rebuild runs the build on this machine and takes none from a cache.
-		if !req.rebuild {
+		if !req.Rebuild {
 			var notes []string
 			if cached, notes, err = e.substitute(ctx, realized.Path); err != nil {
-				return installed{}, fmt.Errorf("%s: %w", m.Package.Name, err)
+				return Result{}, fmt.Errorf("%s: %w", m.Package.Name, err)
 			}
 
 			deps.cacheNotes = append(deps.cacheNotes, notes...)
@@ -726,14 +732,14 @@ func (e installer) installHere(
 	case build:
 		var scripts []string
 		if realized, entry, scripts, err = e.buildHere(h, realized.Path, buildDeps); len(scripts) > 0 {
-			return installed{unnamedScripts: scripts}, nil
+			return Result{unnamedScripts: scripts}, nil
 		}
 	default:
 		realized, entry, err = e.download(h, artifact, keep)
 	}
 
 	if err != nil {
-		return installed{}, err
+		return Result{}, err
 	}
 
 	if m.PerArtifact() {
@@ -755,7 +761,7 @@ func (e installer) installHere(
 			"prefix": realized.Path, "pkg": files, "version": m.Version.Value, "tag": m.Tag,
 		})
 		if err != nil {
-			return installed{}, fmt.Errorf("env.%s: %w", name, err)
+			return Result{}, fmt.Errorf("env.%s: %w", name, err)
 		}
 
 		env[name] = expanded
@@ -765,14 +771,14 @@ func (e installer) installHere(
 
 	firstUseOthers, err := e.lockOthers(ctx, opts, req, m, h.release, platforms, hostBuild{
 		entry: entry, deps: deps.prefixes, npmRegistry: opts.NPMRegistry,
-		pypiIndex: opts.PyPIIndex, goProxy: opts.GoProxy, log: req.log,
+		pypiIndex: opts.PyPIIndex, goProxy: opts.GoProxy, log: req.Log,
 	})
 	if err != nil {
-		return installed{}, err
+		return Result{}, err
 	}
 
-	return installed{
-		profile: profile.Package{
+	return Result{
+		Profile: profile.Package{
 			Name:      m.Package.Name,
 			Version:   m.Version.Value,
 			Ref:       r.String(),
@@ -780,33 +786,33 @@ func (e installer) installHere(
 			Closure:   deps.closure,
 			BuildOnly: deps.buildOnly(buildDeps),
 			Env:       env,
-			Service:   req.service,
-			System:    req.system,
-			RunAs:     req.runAs,
+			Service:   req.Service,
+			System:    req.System,
+			RunAs:     req.RunAs,
 		},
-		lock:           lockEntry(req, m, fetched, inferred, platforms, deps.locks),
-		closure:        append([]string{realized.Path}, deps.closure...),
-		firstUse:       realized.FirstUse,
-		firstUseOthers: firstUseOthers,
-		inferred:       inferred,
-		unsandboxed:    realized.Unsandboxed,
+		Lock:           lockEntry(req, m, fetched, inferred, platforms, deps.locks),
+		Closure:        append([]string{realized.Path}, deps.closure...),
+		FirstUse:       realized.FirstUse,
+		FirstUseOthers: firstUseOthers,
+		Inferred:       inferred,
+		Unsandboxed:    realized.Unsandboxed,
 		unnamedScripts: realized.UnnamedScripts,
-		substituted:    deps.substituted,
-		cacheNotes:     deps.cacheNotes,
-		notes:          deps.notes,
-		host:           append(hostHere(m.Host), deps.host...),
+		Substituted:    deps.substituted,
+		CacheNotes:     deps.cacheNotes,
+		Notes:          deps.notes,
+		Host:           append(HostHere(m.Host), deps.host...),
 	}, nil
 }
 
 // fromCache takes the build at path that a cache had, and returns its lock
 // entry.
-func (e installer) fromCache(h *hostInstall, path string) (lock.Platform, error) {
-	m, req, host, previous, deps := h.m, h.req, h.host, h.req.previous, h.deps
+func (e Installer) fromCache(h *hostInstall, path string) (lock.Platform, error) {
+	m, req, host, previous, deps := h.m, h.req, h.host, h.req.Previous, h.deps
 
 	// A package from a cache runs none of the manifest's commands. Only its
 	// [env] needs approval, and an empty artifact makes the approver ask about
 	// that alone. A cache never holds an impure package.
-	if err := req.approve(m, host, &manifest.Artifact{}); err != nil {
+	if err := req.Approve(m, host, &manifest.Artifact{}); err != nil {
 		return lock.Platform{}, err
 	}
 
@@ -822,7 +828,7 @@ func (e installer) fromCache(h *hostInstall, path string) (lock.Platform, error)
 	}
 
 	return keepPins(lock.Platform{
-		Strategy:     strategyBuild,
+		Strategy:     StrategyBuild,
 		VendorSHA256: meta.VendorSHA256,
 		URL:          meta.URL,
 		SHA256:       meta.SHA256,
@@ -833,12 +839,12 @@ func (e installer) fromCache(h *hostInstall, path string) (lock.Platform, error)
 // buildHere builds the package at path on this machine. When the tree of an
 // npm: package holds install scripts that the manifest does not name, it
 // returns them instead, so the package can be translated again with them.
-func (e installer) buildHere(
+func (e Installer) buildHere(
 	h *hostInstall,
 	path string,
 	buildDeps int,
 ) (store.Realized, lock.Platform, []string, error) {
-	ctx, opts, m, req, host, previous, deps := h.ctx, h.opts, h.m, h.req, h.host, h.req.previous, h.deps
+	ctx, opts, m, req, host, previous, deps := h.ctx, h.opts, h.m, h.req, h.host, h.req.Previous, h.deps
 
 	// The tree of an npm: package may hold install scripts. oku installs it in
 	// a temporary directory with no scripts to find them, then translates the
@@ -846,10 +852,10 @@ func (e installer) buildHere(
 	// build runs them. oku looked for them when it made a build that is in the
 	// store.
 	_, stored := store.ReadMeta(path)
-	if req.ref.Kind == ref.NPM && req.npmScripts == nil && (stored != nil || req.rebuild) &&
+	if req.Ref.Kind == ref.NPM && req.npmScripts == nil && (stored != nil || req.Rebuild) &&
 		store.CanCrossVendor(m.Build, host) {
-		found, err := e.store().Build(ctx, m, host, store.BuildOptions{
-			Deps: deps.prefixes, Log: req.log, NPMRegistry: opts.NPMRegistry, VendorOnly: true,
+		found, err := e.Store().Build(ctx, m, host, store.BuildOptions{
+			Deps: deps.prefixes, Log: req.Log, NPMRegistry: opts.NPMRegistry, VendorOnly: true,
 		})
 		if err != nil {
 			return store.Realized{}, lock.Platform{}, nil, fmt.Errorf("%s: %w", m.Package.Name, err)
@@ -860,22 +866,22 @@ func (e installer) buildHere(
 		}
 	}
 
-	if err := req.approve(m, host, nil); err != nil {
+	if err := req.Approve(m, host, nil); err != nil {
 		return store.Realized{}, lock.Platform{}, nil, err
 	}
 
 	// A failed build names what the host lacks.
-	missing, err := opts.hostSystem().Check(hostHere(m.Host))
+	missing, err := opts.HostSystem().Check(HostHere(m.Host))
 	if err != nil {
 		return store.Realized{}, lock.Platform{}, nil, err
 	}
 
 	built := publishedSource(m, h.release, host)
 
-	realized, err := e.store().Build(ctx, built, host, store.BuildOptions{
-		Deps: deps.prefixes, Log: req.log, PinnedVendor: h.pinnedVendor, Progress: req.progress,
+	realized, err := e.Store().Build(ctx, built, host, store.BuildOptions{
+		Deps: deps.prefixes, Log: req.Log, PinnedVendor: h.pinnedVendor, Progress: req.Progress,
 		NPMRegistry: opts.NPMRegistry, PyPIIndex: opts.PyPIIndex, GoProxy: opts.GoProxy,
-		PinnedSource: h.pinnedSource, Rebuild: req.rebuild,
+		PinnedSource: h.pinnedSource, Rebuild: req.Rebuild,
 		RuntimeDeps: deps.prefixes[buildDeps:],
 	})
 	if err != nil {
@@ -893,7 +899,7 @@ func (e installer) buildHere(
 	}
 
 	// A manifest of the user's names its scripts itself, so oku only says so.
-	if len(realized.UnnamedScripts) > 0 && req.ref.Kind != ref.NPM {
+	if len(realized.UnnamedScripts) > 0 && req.Ref.Kind != ref.NPM {
 		deps.notes = append(deps.notes, fmt.Sprintf(
 			"%s: the install scripts of %s did not run, since the npm step's scripts does not name them",
 			m.Package.Name, strings.Join(realized.UnnamedScripts, ", "),
@@ -910,13 +916,13 @@ func (e installer) buildHere(
 	}
 
 	entry := keepPins(lock.Platform{
-		Strategy: strategyBuild, Impure: realized.Impure, VendorSHA256: realized.VendorSHA256,
+		Strategy: StrategyBuild, Impure: realized.Impure, VendorSHA256: realized.VendorSHA256,
 		URL: realized.SourceURL, SHA256: realized.SHA256, Verified: h.sourceCheck,
 	}, previous, m, host)
 
 	// A build from before oku recorded the source archive has no pin for it.
 	if entry.SHA256 == "" {
-		pin, err := e.store().PinBuild(ctx, built, host, store.BuildPin{})
+		pin, err := e.Store().PinBuild(ctx, built, host, store.BuildPin{})
 		if err != nil {
 			return store.Realized{}, lock.Platform{}, nil, fmt.Errorf("%s: %w", m.Package.Name, err)
 		}
@@ -930,7 +936,7 @@ func (e installer) buildHere(
 
 // download installs artifact, the download that fits this machine. keep
 // reports that the release is the one oku.lock pins.
-func (e installer) download(
+func (e Installer) download(
 	h *hostInstall,
 	artifact manifest.Artifact,
 	keep bool,
@@ -938,7 +944,7 @@ func (e installer) download(
 	ctx, opts, m, req, host, deps := h.ctx, h.opts, h.m, h.req, h.host, h.deps
 	// When upstream left a locked moving tag in place, download refreshes the
 	// release's digests, and the pins of the other platforms use them too.
-	r, previous, release := req.ref, req.previous, &h.release
+	r, previous, release := req.Ref, req.Previous, &h.release
 
 	// A digest that oku.lock pinned for this version and URL still applies,
 	// even when the manifest gives none.
@@ -950,8 +956,8 @@ func (e installer) download(
 
 	// The locked build of a moving tag is gone once upstream moved the tag, so
 	// a download would be a newer build under the locked version.
-	if keep && m.Version.Tag != "" && !e.store().Has(m, artifact, host, pinned, deps.prefixes) {
-		now, err := e.resolver(opts).Pick(ctx, m.Version, "")
+	if keep && m.Version.Tag != "" && !e.Store().Has(m, artifact, host, pinned, deps.prefixes) {
+		now, err := e.Resolver(opts).Pick(ctx, m.Version, "")
 		if err != nil {
 			return store.Realized{}, lock.Platform{}, fmt.Errorf("%s: %w", r, err)
 		}
@@ -967,7 +973,7 @@ func (e installer) download(
 		release.Digests = now.Digests
 	}
 
-	stated := artifactVerified(m, artifact, *release)
+	stated := ArtifactVerified(m, artifact, *release)
 
 	if artifact.SHA256 == "" && artifact.SHA256URL == "" {
 		artifact.SHA256 = release.Digests[artifact.URL]
@@ -978,12 +984,12 @@ func (e installer) download(
 		artifact.Integrity = release.Integrity[artifact.URL]
 	}
 
-	if req.acceptDigest && (artifact.SHA256 != "" || artifact.SHA256URL != "") {
+	if req.AcceptDigest && (artifact.SHA256 != "" || artifact.SHA256URL != "") {
 		pinned = ""
 	}
 
-	verified := pinVerified(stated, pinned != "", previous.Platforms[host.String()])
-	if err := req.checkVerified(host, verified); err != nil {
+	verified := PinVerified(stated, pinned != "", previous.Platforms[host.String()])
+	if err := req.CheckVerified(host, verified); err != nil {
 		return store.Realized{}, lock.Platform{}, err
 	}
 
@@ -993,15 +999,15 @@ func (e installer) download(
 		}
 	}
 
-	auth := e.fetcher(opts).Hosts.AuthFor(m.Version.From, m.Version.Repo)
+	auth := e.Fetcher(opts).Hosts.AuthFor(m.Version.From, m.Version.Repo)
 
 	if artifact.Completions.Generate != "" || len(m.Env) > 0 {
-		if err := req.approve(m, host, &artifact); err != nil {
+		if err := req.Approve(m, host, &artifact); err != nil {
 			return store.Realized{}, lock.Platform{}, err
 		}
 	}
 
-	realized, err := e.store().As(auth).SignedAfter(req.signedAfter(host, m.Version.Value)).Realize(
+	realized, err := e.Store().As(auth).SignedAfter(req.signedAfter(host, m.Version.Value)).Realize(
 		ctx, m, artifact, host, pinned, deps.prefixes,
 	)
 	if err != nil {
@@ -1009,7 +1015,7 @@ func (e installer) download(
 	}
 
 	entry := lock.Platform{
-		Strategy: strategyArtifact,
+		Strategy: StrategyArtifact,
 		URL:      artifact.URL,
 		SHA256:   realized.SHA256,
 		Verified: verified,
@@ -1025,16 +1031,16 @@ func (e installer) download(
 	return realized, entry, nil
 }
 
-// pickRelease parses the manifest in fetched and picks the release of it that
+// PickRelease parses the manifest in fetched and picks the release of it that
 // req installs, which it sets in m. keep reports that the release is the one
 // oku.lock pins.
-func (e installer) pickRelease(
+func (e Installer) PickRelease(
 	ctx context.Context,
-	opts InstallOptions,
-	req request,
+	opts Options,
+	req Request,
 	fetched ref.Fetched,
 ) (m *manifest.Manifest, release resolve.Release, keep bool, unchecked []string, err error) {
-	r, previous := req.ref, req.previous
+	r, previous := req.Ref, req.Previous
 
 	m, err = manifest.Parse(fetched.Data, r.String())
 	if err != nil {
@@ -1042,13 +1048,13 @@ func (e installer) pickRelease(
 	}
 
 	if !opts.FileDownloads {
-		if err := localURLs(r, m, e.project); err != nil {
+		if err := localURLs(r, m, e.Project); err != nil {
 			return nil, resolve.Release{}, false, nil, err
 		}
 	}
 
-	if req.wantManifest != "" && req.wantManifest != m.SHA256 {
-		return nil, resolve.Release{}, false, nil, errManifestChanged
+	if req.WantManifest != "" && req.WantManifest != m.SHA256 {
+		return nil, resolve.Release{}, false, nil, ErrManifestChanged
 	}
 
 	if err := req.pinSigner(m); err != nil {
@@ -1058,14 +1064,14 @@ func (e installer) pickRelease(
 	// A manifest without a signer also fails the check of a download that
 	// oku.lock checked against a signature, so the hint names both flags.
 	again := "--accept-key"
-	if m.Package.SigningKey == "" && m.Package.SignerWorkflow == "" && !req.acceptWeaker &&
+	if m.Package.SigningKey == "" && m.Package.SignerWorkflow == "" && !req.AcceptWeaker &&
 		previous.CheckedSignature() {
 		again += " --accept-weaker-check"
 	}
 
 	// A signer that the list pins replaces the one the lock holds.
 	if pinned := previous.SigningKey; pinned != "" && pinned != m.Package.SigningKey &&
-		!req.acceptKey && req.signingKey == "" {
+		!req.AcceptKey && req.SigningKey == "" {
 		now := "no signing key"
 		if m.Package.SigningKey != "" {
 			now = "the signing key " + m.Package.SigningKey
@@ -1079,7 +1085,7 @@ func (e installer) pickRelease(
 	}
 
 	if pinned := previous.SignerWorkflow; pinned != "" && pinned != m.Package.SignerWorkflow &&
-		!req.acceptKey && req.signerWorkflow == "" {
+		!req.AcceptKey && req.SignerWorkflow == "" {
 		now := "no signer workflow"
 		if m.Package.SignerWorkflow != "" {
 			now = "the signer workflow " + m.Package.SignerWorkflow
@@ -1110,7 +1116,7 @@ func (e installer) pickRelease(
 		return nil, resolve.Release{}, false, nil, fmt.Errorf("%s: %w", r, err)
 	}
 
-	keep = req.keepVersion && previous.Version != "" && allowed
+	keep = req.KeepVersion && previous.Version != "" && allowed
 
 	// waiting is a newer release that the minimum release age held back.
 	var waiting resolve.Release
@@ -1120,10 +1126,10 @@ func (e installer) pickRelease(
 		release, unchecked, err = e.artifactVersions(ctx, opts, req, m, keep)
 	case keep:
 	case r.Version == "" && req.constraint != "":
-		release, waiting, err = e.resolverAged(opts, req.releaseAge).
+		release, waiting, err = e.ResolverAged(opts, req.ReleaseAge).
 			PickWaiting(ctx, m.Version, req.constraint)
 	default:
-		release, waiting, err = e.resolverAged(opts, req.releaseAge).
+		release, waiting, err = e.ResolverAged(opts, req.ReleaseAge).
 			PickWaiting(ctx, m.Version, r.Version)
 	}
 
@@ -1154,11 +1160,11 @@ func (e installer) pickRelease(
 	return m, release, keep, unchecked, nil
 }
 
-// hostStrategy returns the artifact of m for host, and whether oku builds m
+// HostStrategy returns the artifact of m for host, and whether oku builds m
 // from source there instead.
-func hostStrategy(
+func HostStrategy(
 	m *manifest.Manifest,
-	req request,
+	req Request,
 	host platform.Platform,
 ) (manifest.Artifact, bool, error) {
 	artifact, ok, err := m.Select(host)
@@ -1167,8 +1173,8 @@ func hostStrategy(
 	}
 
 	// A platform whose lock entry says "build" is built from source again.
-	build := req.fromSource || req.previous.Platforms[host.String()].Strategy == strategyBuild &&
-		req.previous.VersionOn(host.String()) == m.Version.Value
+	build := req.FromSource || req.Previous.Platforms[host.String()].Strategy == StrategyBuild &&
+		req.Previous.VersionOn(host.String()) == m.Version.Value
 
 	switch {
 	case (build || !ok) && m.BuildsOn(host):
@@ -1190,7 +1196,7 @@ func hostStrategy(
 func builds(m *manifest.Manifest, p platform.Platform, at lock.Platform, fromSource bool) bool {
 	_, ok, _ := m.Select(p)
 
-	return (fromSource || at.Strategy == strategyBuild || !ok) && m.BuildsOn(p)
+	return (fromSource || at.Strategy == StrategyBuild || !ok) && m.BuildsOn(p)
 }
 
 // buildDepsOf returns the build deps of m, each with its when narrowed to the
@@ -1244,7 +1250,7 @@ func keepPins(
 	host platform.Platform,
 ) lock.Platform {
 	at := previous.Platforms[host.String()]
-	if at.Strategy != strategyBuild || previous.ManifestSHA256 != m.SHA256 ||
+	if at.Strategy != StrategyBuild || previous.ManifestSHA256 != m.SHA256 ||
 		previous.VersionOn(host.String()) != m.Version.Value {
 		return entry
 	}
@@ -1321,18 +1327,18 @@ func summaryPlatform(m *manifest.Manifest, platforms map[string]lock.Platform) (
 // pins, for a manifest whose artifacts find their own versions, and keeps them
 // in m.Versions. With keep, a platform keeps the version oku.lock pins for it.
 // It returns the release of the platform that req installs.
-func (e installer) artifactVersions(
+func (e Installer) artifactVersions(
 	ctx context.Context,
-	opts InstallOptions,
-	req request,
+	opts Options,
+	req Request,
 	m *manifest.Manifest,
 	keep bool,
 ) (resolve.Release, []string, error) {
 	targets := []platform.Platform{req.target()}
 
 	// lockOthers pins other platforms only then.
-	if !req.keepVersion || req.strictPlatforms || req.lockOnly {
-		targets = append(targets, req.platforms...)
+	if !req.KeepVersion || req.StrictPlatforms || req.LockOnly {
+		targets = append(targets, req.Platforms...)
 	}
 
 	m.Versions, m.Tags = map[string]string{}, map[string]string{}
@@ -1354,7 +1360,7 @@ func (e installer) artifactVersions(
 
 		var release resolve.Release
 		if keep {
-			at := req.previous.Platforms[p.String()]
+			at := req.Previous.Platforms[p.String()]
 			release = resolve.Release{Version: at.Version, Tag: at.Tag}
 		}
 
@@ -1365,11 +1371,11 @@ func (e installer) artifactVersions(
 		if release.Version == "" {
 			var err error
 
-			release, err = e.resolverAged(opts, req.releaseAge).Pick(ctx, source, "")
+			release, err = e.ResolverAged(opts, req.ReleaseAge).Pick(ctx, source, "")
 
 			// lockOthers skips a platform it cannot pin, unless the platforms are
 			// strict.
-			if err != nil && p != req.target() && !req.strictPlatforms {
+			if err != nil && p != req.target() && !req.StrictPlatforms {
 				continue
 			}
 
@@ -1381,14 +1387,14 @@ func (e installer) artifactVersions(
 
 			// A source with no release time asks, as the package's own version
 			// does, for each platform's new version.
-			if req.checkAge != nil && req.releaseAge > 0 && release.Published.IsZero() &&
-				ageKnowable(source) && release.Version != req.previous.Platforms[p.String()].Version {
+			if req.CheckAge != nil && req.ReleaseAge > 0 && release.Published.IsZero() &&
+				ageKnowable(source) && release.Version != req.Previous.Platforms[p.String()].Version {
 				shown := release.Version
 				if p != req.target() {
 					shown += " for " + p.String()
 				}
 
-				note, err := req.checkAge(m.Package.Name, shown, "")
+				note, err := req.CheckAge(m.Package.Name, shown, "")
 				if err != nil {
 					return resolve.Release{}, nil, err
 				}
@@ -1420,7 +1426,7 @@ func (e installer) artifactVersions(
 
 // lockEntry returns the lock entry of m.
 func lockEntry(
-	req request,
+	req Request,
 	m *manifest.Manifest,
 	fetched ref.Fetched,
 	inferred string,
@@ -1429,7 +1435,7 @@ func lockEntry(
 ) lock.Package {
 	return lock.Package{
 		Name:           m.Package.Name,
-		Ref:            req.ref.String(),
+		Ref:            req.Ref.String(),
 		Commit:         fetched.Commit,
 		ManifestSHA256: m.SHA256,
 		Version:        lockedVersion(m, platforms),
@@ -1437,7 +1443,7 @@ func lockEntry(
 		SignerWorkflow: m.Package.SignerWorkflow,
 		Tag:            tagFor(m, platforms),
 		TagCommit:      m.TagCommit,
-		Inferred:       inferred != "" || req.previous.Inferred && req.keepVersion,
+		Inferred:       inferred != "" || req.Previous.Inferred && req.KeepVersion,
 		Manifest:       inferredText(inferred, req),
 		Asset:          inferredAs(inferred, req, req.inferAsset()),
 		Bins:           inferredAs(inferred, req, req.inferBins()),
@@ -1448,34 +1454,34 @@ func lockEntry(
 
 // resolveOnly returns the lock entry of m for the platforms of req, none of
 // which is the host, and the entries of its deps. It installs nothing.
-func (e installer) resolveOnly(
+func (e Installer) resolveOnly(
 	ctx context.Context,
-	opts InstallOptions,
-	req request,
+	opts Options,
+	req Request,
 	m *manifest.Manifest,
 	release resolve.Release,
 	fetched ref.Fetched,
 	inferred string,
-) (installed, error) {
-	platforms := keptPlatforms(req.previous, m, req.ref)
+) (Result, error) {
+	platforms := keptPlatforms(req.Previous, m, req.Ref)
 
 	firstUse, err := e.lockOthers(ctx, opts, req, m, release, platforms, hostBuild{})
 	if err != nil {
-		return installed{}, err
+		return Result{}, err
 	}
 
 	// A platform that builds needs the build deps too.
-	wanted := append(buildDepsOf(m, platforms, req.fromSource), m.Runtime.Deps...)
+	wanted := append(buildDepsOf(m, platforms, req.FromSource), m.Runtime.Deps...)
 
 	deps, err := e.installDeps(ctx, opts, req, fetched, wanted)
 	if err != nil {
-		return installed{}, err
+		return Result{}, err
 	}
 
-	return installed{
-		lock:           lockEntry(req, m, fetched, inferred, platforms, deps.locks),
-		firstUseOthers: firstUse,
-		inferred:       inferred,
+	return Result{
+		Lock:           lockEntry(req, m, fetched, inferred, platforms, deps.locks),
+		FirstUseOthers: firstUse,
+		Inferred:       inferred,
 	}, nil
 }
 
@@ -1483,29 +1489,29 @@ func (e installer) resolveOnly(
 // yet, or whose build entry lacks a pin. It installs nothing.
 // host is the install on this machine, or the zero value. It returns the
 // platforms whose download it trusted on first use.
-func (e installer) lockOthers(
+func (e Installer) lockOthers(
 	ctx context.Context,
-	opts InstallOptions,
-	req request,
+	opts Options,
+	req Request,
 	m *manifest.Manifest,
 	release resolve.Release,
 	platforms map[string]lock.Platform,
 	host hostBuild,
 ) ([]string, error) {
 	// A package built from source pins a build in place of each download.
-	downloads := req.fromSource && slices.ContainsFunc(req.platforms, func(p platform.Platform) bool {
-		return platforms[p.String()].Strategy != strategyBuild
+	downloads := req.FromSource && slices.ContainsFunc(req.Platforms, func(p platform.Platform) bool {
+		return platforms[p.String()].Strategy != StrategyBuild
 	})
 
-	if req.keepVersion && !req.strictPlatforms && !req.lockOnly && !downloads {
+	if req.KeepVersion && !req.StrictPlatforms && !req.LockOnly && !downloads {
 		return nil, nil
 	}
 
 	var firstUse []string
 
-	auth := e.fetcher(opts).Hosts.AuthFor(m.Version.From, m.Version.Repo)
+	auth := e.Fetcher(opts).Hosts.AuthFor(m.Version.From, m.Version.Repo)
 
-	for _, p := range req.platforms {
+	for _, p := range req.Platforms {
 		// An artifact that is pinned is complete. A build may still lack a pin that
 		// an older oku did not write, and pinFor adds only what is missing.
 		at, kept := platforms[p.String()]
@@ -1513,11 +1519,11 @@ func (e installer) lockOthers(
 		// update labels the check of each kept entry again, as it does on this
 		// machine, so the label does not depend on which machine ran it. A
 		// download is pinned again only where something states its digest.
-		relabel := kept && req.acceptDigest && p != platform.Host()
+		relabel := kept && req.AcceptDigest && p != platform.Host()
 
-		if kept && at.Strategy != strategyBuild {
+		if kept && at.Strategy != StrategyBuild {
 			switch {
-			case req.fromSource:
+			case req.FromSource:
 				at = lock.Platform{}
 			case !relabel || !statesDigest(m, release, p):
 				continue
@@ -1533,10 +1539,10 @@ func (e installer) lockOthers(
 		version := cmp.Or(m.Versions[p.String()], m.Version.Value)
 
 		entry, trusted, err := pinFor(
-			scoped, e.store().As(auth).SignedAfter(req.signedAfter(p, version)), m, release, p, host, at,
-			req.fromSource, relabel,
+			scoped, e.Store().As(auth).SignedAfter(req.signedAfter(p, version)), m, release, p, host, at,
+			req.FromSource, relabel,
 		)
-		if err != nil && (req.strictPlatforms || req.fromSource) {
+		if err != nil && (req.StrictPlatforms || req.FromSource) {
 			return nil, err
 		}
 
@@ -1546,7 +1552,7 @@ func (e installer) lockOthers(
 
 		// A new label of the same file weakens nothing.
 		sameFile := relabel && entry.URL == at.URL && entry.SHA256 == at.SHA256
-		if err := req.checkVerified(p, entry.Verified); err != nil && !sameFile {
+		if err := req.CheckVerified(p, entry.Verified); err != nil && !sameFile {
 			return nil, err
 		}
 
@@ -1605,15 +1611,15 @@ func pinFor(
 
 		pinned := at.SHA256 != "" && at.URL == pin.SourceURL && !relabel
 		entry := lock.Platform{
-			Strategy: strategyBuild, Impure: pin.Impure, URL: pin.SourceURL, SHA256: pin.SHA256,
-			Verified: sourceVerified(m, release, p, pinned, at), VendorSHA256: at.VendorSHA256,
+			Strategy: StrategyBuild, Impure: pin.Impure, URL: pin.SourceURL, SHA256: pin.SHA256,
+			Verified: SourceVerified(m, release, p, pinned, at), VendorSHA256: at.VendorSHA256,
 		}
 
 		// Go and cargo vendor the same files on every platform, so the digest of
 		// the build on this machine holds for p too. npm installs the packages of
 		// the platform it is told, so oku downloads those of p and builds nothing.
 		switch {
-		case host.entry.Strategy != strategyBuild || entry.VendorSHA256 != "":
+		case host.entry.Strategy != StrategyBuild || entry.VendorSHA256 != "":
 		case store.VendorPortable(m.Build, platform.Host(), p):
 			entry.VendorSHA256 = host.entry.VendorSHA256
 		case store.CanCrossVendor(m.Build, p):
@@ -1634,7 +1640,7 @@ func pinFor(
 		return lock.Platform{}, false, fmt.Errorf("%s has no artifact for %s", m.Package.Name, p)
 	}
 
-	verified := pinVerified(artifactVerified(m, artifact, release), false, at)
+	verified := PinVerified(ArtifactVerified(m, artifact, release), false, at)
 
 	if artifact.SHA256 == "" && artifact.SHA256URL == "" {
 		artifact.SHA256 = release.Digests[artifact.URL]
@@ -1647,7 +1653,7 @@ func pinFor(
 	}
 
 	return lock.Platform{
-		Strategy: strategyArtifact, URL: artifact.URL, SHA256: pin.SHA256, Verified: verified,
+		Strategy: StrategyArtifact, URL: artifact.URL, SHA256: pin.SHA256, Verified: verified,
 		Commands: artifact.Completions.Generate != "", Version: m.Versions[p.String()],
 		Tag: m.Tags[p.String()], SignedAt: pin.SignedAt,
 	}, pin.FirstUse, nil
@@ -1658,42 +1664,42 @@ func pinFor(
 func statesDigest(m *manifest.Manifest, release resolve.Release, p platform.Platform) bool {
 	artifact, ok, err := m.Select(p)
 
-	return err == nil && ok && artifactVerified(m, artifact, release) != ""
+	return err == nil && ok && ArtifactVerified(m, artifact, release) != ""
 }
 
 // target returns the platform that an inferred manifest must fit. That is the
 // host, or the first platform of a request that only locks.
-func (req request) target() platform.Platform {
-	if req.lockOnly {
-		return req.platforms[0]
+func (req Request) target() platform.Platform {
+	if req.LockOnly {
+		return req.Platforms[0]
 	}
 
 	return platform.Host()
 }
 
-// manifestData returns the manifest for req. A GitHub repo without a manifest
+// ManifestData returns the manifest for req. A GitHub repo without a manifest
 // gets an inferred one, which is returned a second time as text. Sync reuses the
 // inferred text in the lock, so it installs from what the user saw.
-func (e installer) manifestData(
+func (e Installer) ManifestData(
 	ctx context.Context,
-	opts InstallOptions,
-	req request,
+	opts Options,
+	req Request,
 ) (ref.Fetched, infer.Inferred, error) {
 	// The manifest inferred for the locked version holds that release's assets
 	// and signatures, so a list version that leaves out the locked one infers
 	// again.
-	if allowed, _ := resolve.Matches(req.previous.Version, req.ref.Version); req.keepVersion &&
-		req.previous.Inferred && allowed {
+	if allowed, _ := resolve.Matches(req.Previous.Version, req.Ref.Version); req.KeepVersion &&
+		req.Previous.Inferred && allowed {
 		return ref.Fetched{
-			Data:   []byte(req.previous.Manifest),
-			Commit: req.previous.Commit,
+			Data:   []byte(req.Previous.Manifest),
+			Commit: req.Previous.Commit,
 		}, infer.Inferred{}, nil
 	}
 
-	if write := e.inferrerOf(req.ref.Kind); write != nil {
-		text, err := e.inferAt(ctx, opts, cmp.Or(req.ref.Version, req.constraint), req.releaseAge, func(version string) (string, string, error) {
+	if write := e.InferrerOf(req.Ref.Kind); write != nil {
+		text, err := e.inferAt(ctx, opts, cmp.Or(req.Ref.Version, req.constraint), req.ReleaseAge, func(version string) (string, string, error) {
 			at := req
-			at.ref.Version = version
+			at.Ref.Version = version
 			text, err := write(ctx, opts, at)
 
 			return text, "", err
@@ -1704,14 +1710,14 @@ func (e installer) manifestData(
 
 	defer e.prefetch(ctx, opts, req)()
 
-	fetched, err := e.fetcher(opts).Fetch(ctx, req.ref, req.commit, ref.Manifest)
+	fetched, err := e.Fetcher(opts).Fetch(ctx, req.Ref, req.Commit, ref.Manifest)
 
-	if req.ref.Kind == ref.HTTP && isDownload(req.ref, fetched.Data, err) {
-		if req.asset != "" {
-			return fetched, infer.Inferred{}, fmt.Errorf("--asset does not apply, %s is the asset", req.ref)
+	if req.Ref.Kind == ref.HTTP && isDownload(req.Ref, fetched.Data, err) {
+		if req.Asset != "" {
+			return fetched, infer.Inferred{}, fmt.Errorf("--asset does not apply, %s is the asset", req.Ref)
 		}
 
-		text, err := e.inferrer(opts).FromURL(ctx, req.ref.Location, req.target(), req.inferBins())
+		text, err := e.Inferrer(opts).FromURL(ctx, req.Ref.Location, req.target(), req.inferBins())
 		if err != nil {
 			return ref.Fetched{}, infer.Inferred{}, err
 		}
@@ -1719,14 +1725,14 @@ func (e installer) manifestData(
 		return ref.Fetched{Data: []byte(text)}, infer.Inferred{Text: text}, nil
 	}
 
-	if err == nil && (req.asset != "" || len(req.bins) > 0) {
+	if err == nil && (req.Asset != "" || len(req.Bins) > 0) {
 		return fetched, infer.Inferred{}, fmt.Errorf(
-			"--asset and --bin apply when oku infers a manifest, and %s has one", req.ref,
+			"--asset and --bin apply when oku infers a manifest, and %s has one", req.Ref,
 		)
 	}
 
 	if err == nil || !errors.Is(err, ref.ErrNotFound) ||
-		req.ref.Kind != ref.Forge || req.ref.Fragment != "" {
+		req.Ref.Kind != ref.Forge || req.Ref.Fragment != "" {
 		return fetched, infer.Inferred{}, err
 	}
 
@@ -1738,21 +1744,21 @@ func (e installer) manifestData(
 	// A release with no asset for the host may still have one for a platform of
 	// the lock, which add and sync then pin without installing it here.
 	targets := []platform.Platform{req.target()}
-	if req.fit != fitStrict && !req.lockOnly {
-		targets = append(targets, req.platforms...)
+	if req.Fit != FitStrict && !req.LockOnly {
+		targets = append(targets, req.Platforms...)
 	}
 
 	for i, target := range targets {
-		_, err = e.inferAt(ctx, opts, cmp.Or(req.ref.Version, req.constraint), req.releaseAge, func(version string) (string, string, error) {
+		_, err = e.inferAt(ctx, opts, cmp.Or(req.Ref.Version, req.constraint), req.ReleaseAge, func(version string) (string, string, error) {
 			var err error
 
-			inferred, err = e.inferrer(opts).Manifest(
-				ctx, req.ref.Scheme, req.ref.Location, target, infer.Options{
+			inferred, err = e.Inferrer(opts).Manifest(
+				ctx, req.Ref.Scheme, req.Ref.Location, target, infer.Options{
 					Version:   version,
 					Asset:     req.inferAsset(),
 					Bins:      req.inferBins(),
-					Platforms: req.platforms,
-					Name:      req.name,
+					Platforms: req.Platforms,
+					Name:      req.Name,
 				},
 			)
 
@@ -1786,26 +1792,26 @@ func (e installer) manifestData(
 // so only when the lock says oku inferred req before. The answers of the
 // command keep them, so inference and the version pick read them without
 // waiting on the manifest. The returned function waits for the lookups.
-func (e installer) prefetch(ctx context.Context, opts InstallOptions, req request) func() {
+func (e Installer) prefetch(ctx context.Context, opts Options, req Request) func() {
 	var wg sync.WaitGroup
 
-	if !req.previous.Inferred || req.ref.Kind != ref.Forge || req.ref.Fragment != "" {
+	if !req.Previous.Inferred || req.Ref.Kind != ref.Forge || req.Ref.Fragment != "" {
 		return wg.Wait
 	}
 
-	server, repo, err := e.fetcher(opts).Hosts.Open(req.ref.Scheme, req.ref.Location)
+	server, repo, err := e.Fetcher(opts).Hosts.Open(req.Ref.Scheme, req.Ref.Location)
 	if err != nil {
 		return wg.Wait
 	}
 
 	// inferAt reads the newest release for no version, and picks from the list
 	// unless it has no version and no release age.
-	want := cmp.Or(req.ref.Version, req.constraint)
+	want := cmp.Or(req.Ref.Version, req.constraint)
 	if want == "" {
 		wg.Go(func() { _, _ = server.Release(ctx, repo, "") })
 	}
 
-	if want != "" || req.releaseAge > 0 {
+	if want != "" || req.ReleaseAge > 0 {
 		wg.Go(func() { _, _, _ = server.Releases(ctx, repo, false) })
 	}
 
@@ -1819,9 +1825,9 @@ func (e installer) prefetch(ctx context.Context, opts InstallOptions, req reques
 // the first manifest's versions. It infers again only when the pick is not the
 // release the first inference read, as for a range, a prefix such as "22", or a
 // newest release that is too new.
-func (e installer) inferAt(
+func (e Installer) inferAt(
 	ctx context.Context,
-	opts InstallOptions,
+	opts Options,
 	want string,
 	age time.Duration,
 	write func(version string) (string, string, error),
@@ -1853,9 +1859,9 @@ func (e installer) inferAt(
 		return "", err
 	}
 
-	release, err := e.resolverAged(opts, age).Pick(ctx, m.Version, want)
+	release, err := e.ResolverAged(opts, age).Pick(ctx, m.Version, want)
 
-	// pickRelease decides what to do when every version is too new, since the
+	// PickRelease decides what to do when every version is too new, since the
 	// lock may hold one.
 	if errors.Is(err, resolve.ErrTooNew) {
 		return text, nil
@@ -1901,14 +1907,14 @@ func isDownload(r ref.Ref, data []byte, err error) bool {
 // inferNPM writes the manifest of an npm ref. The programs run through the
 // package that [runtimes] of the list names for node, else the one config.toml
 // names, else through the node on PATH.
-func (e installer) inferNPM(ctx context.Context, opts InstallOptions, req request) (string, error) {
-	if req.asset != "" || len(req.bins) > 0 {
+func (e Installer) inferNPM(ctx context.Context, opts Options, req Request) (string, error) {
+	if req.Asset != "" || len(req.Bins) > 0 {
 		return "", fmt.Errorf(
-			"--asset and --bin do not apply, %s lists its download and its programs", req.ref,
+			"--asset and --bin do not apply, %s lists its download and its programs", req.Ref,
 		)
 	}
 
-	npmOpts := infer.NPMOptions{Registry: opts.NPMRegistry, Version: req.ref.Version, Scripts: req.npmScripts}
+	npmOpts := infer.NPMOptions{Registry: opts.NPMRegistry, Version: req.Ref.Version, Scripts: req.npmScripts}
 
 	var err error
 
@@ -1920,21 +1926,21 @@ func (e installer) inferNPM(ctx context.Context, opts InstallOptions, req reques
 	if npmOpts.Node.Ref == "" && platform.Host().OS == "windows" {
 		return "", fmt.Errorf(
 			"%s needs node, and Windows cannot run a script through PATH\n%s",
-			req.ref, runtimeHint("node", "node", e.listPath()),
+			req.Ref, RuntimeHint("node", "node", e.ListPath()),
 		)
 	}
 
-	text, err := e.inferrer(opts).FromNPM(ctx, req.ref.Location, npmOpts)
+	text, err := e.Inferrer(opts).FromNPM(ctx, req.Ref.Location, npmOpts)
 	if errors.Is(err, infer.ErrNeedsNPM) {
-		return "", fmt.Errorf("%w\n%s", err, runtimeHint("node", "node and npm", e.listPath()))
+		return "", fmt.Errorf("%w\n%s", err, RuntimeHint("node", "node and npm", e.ListPath()))
 	}
 
 	return text, err
 }
 
-// runtimeHint tells the user to name a package for the runtime name in the list
+// RuntimeHint tells the user to name a package for the runtime name in the list
 // at where. It links an example manifest and the guide.
-func runtimeHint(name, provides, where string) string {
+func RuntimeHint(name, provides, where string) string {
 	return fmt.Sprintf(
 		"set runtimes.%s in %s to the ref of a package that provides %s\n"+
 			"example: https://github.com/y3owk1n/oku/blob/main/examples/runtimes/%s.toml\n"+
@@ -1944,18 +1950,18 @@ func runtimeHint(name, provides, where string) string {
 	)
 }
 
-// fromRegistry reports whether a ref of kind names a package of a registry,
+// FromRegistry reports whether a ref of kind names a package of a registry,
 // whose manifest oku always infers.
-func fromRegistry(kind ref.Kind) bool {
+func FromRegistry(kind ref.Kind) bool {
 	return slices.Contains(
 		[]ref.Kind{ref.NPM, ref.PyPI, ref.Go, ref.Cargo, ref.Cask, ref.Scoop, ref.Aqua, ref.Winget}, kind,
 	)
 }
 
-// inferrerOf returns what writes the manifest of a ref of a registry, or nil
+// InferrerOf returns what writes the manifest of a ref of a registry, or nil
 // for a ref that points at a manifest.
-func (e installer) inferrerOf(kind ref.Kind) func(context.Context, InstallOptions, request) (string, error) {
-	return map[ref.Kind]func(context.Context, InstallOptions, request) (string, error){
+func (e Installer) InferrerOf(kind ref.Kind) func(context.Context, Options, Request) (string, error) {
+	return map[ref.Kind]func(context.Context, Options, Request) (string, error){
 		ref.NPM: e.inferNPM, ref.PyPI: e.inferPyPI, ref.Go: e.inferGo, ref.Cargo: e.inferCargo,
 		ref.Cask: e.translate, ref.Scoop: e.translate, ref.Aqua: e.translate, ref.Winget: e.translate,
 	}[kind]
@@ -1964,32 +1970,32 @@ func (e installer) inferrerOf(kind ref.Kind) func(context.Context, InstallOption
 // translate writes the manifest of a cask, scoop, aqua or winget ref from its
 // recipe. The manifest downloads from the vendor and follows the vendor's
 // versions.
-func (e installer) translate(ctx context.Context, opts InstallOptions, req request) (string, error) {
-	if req.asset != "" || len(req.bins) > 0 {
-		return "", fmt.Errorf("--asset and --bin do not apply, %s names its downloads and programs", req.ref)
+func (e Installer) translate(ctx context.Context, opts Options, req Request) (string, error) {
+	if req.Asset != "" || len(req.Bins) > 0 {
+		return "", fmt.Errorf("--asset and --bin do not apply, %s names its downloads and programs", req.Ref)
 	}
 
-	switch req.ref.Kind {
+	switch req.Ref.Kind {
 	case ref.Cask:
-		if strings.Contains(req.ref.Location, "/") {
-			return e.inferrer(opts).FromTap(ctx, req.ref.Location)
+		if strings.Contains(req.Ref.Location, "/") {
+			return e.Inferrer(opts).FromTap(ctx, req.Ref.Location)
 		}
 
-		return e.inferrer(opts).FromCask(ctx, req.ref.Location, opts.CaskAPI)
+		return e.Inferrer(opts).FromCask(ctx, req.Ref.Location, opts.CaskAPI)
 	case ref.Aqua:
-		return e.inferrer(opts).FromAqua(ctx, req.ref.Location)
+		return e.Inferrer(opts).FromAqua(ctx, req.Ref.Location)
 	case ref.Winget:
-		return e.inferrer(opts).FromWinget(ctx, req.ref.Location)
+		return e.Inferrer(opts).FromWinget(ctx, req.Ref.Location)
 	}
 
-	return e.inferrer(opts).FromScoop(ctx, req.ref.Location)
+	return e.Inferrer(opts).FromScoop(ctx, req.Ref.Location)
 }
 
 // inferCargo writes the manifest of a cargo ref. The build runs the cargo of
 // the package that [runtimes] names for rust, else the cargo on the user's PATH.
-func (e installer) inferCargo(ctx context.Context, opts InstallOptions, req request) (string, error) {
-	if req.asset != "" || len(req.bins) > 0 {
-		return "", fmt.Errorf("--asset and --bin do not apply, %s names its programs", req.ref)
+func (e Installer) inferCargo(ctx context.Context, opts Options, req Request) (string, error) {
+	if req.Asset != "" || len(req.Bins) > 0 {
+		return "", fmt.Errorf("--asset and --bin do not apply, %s names its programs", req.Ref)
 	}
 
 	rust, _, err := e.runtime(ctx, opts, "rust")
@@ -1997,17 +2003,17 @@ func (e installer) inferCargo(ctx context.Context, opts InstallOptions, req requ
 		return "", err
 	}
 
-	return e.inferrer(opts).FromCrates(ctx, req.ref.Location, infer.CratesOptions{
-		API: opts.CratesAPI, Downloads: opts.CrateDownloads, Version: req.ref.Version, Rust: rust,
+	return e.Inferrer(opts).FromCrates(ctx, req.Ref.Location, infer.CratesOptions{
+		API: opts.CratesAPI, Downloads: opts.CrateDownloads, Version: req.Ref.Version, Rust: rust,
 	})
 }
 
 // inferGo writes the manifest of a go ref. The build runs the go of the
 // package that [runtimes] names for go, else the go on the user's PATH.
-func (e installer) inferGo(ctx context.Context, opts InstallOptions, req request) (string, error) {
-	if req.asset != "" || len(req.bins) > 0 {
+func (e Installer) inferGo(ctx context.Context, opts Options, req Request) (string, error) {
+	if req.Asset != "" || len(req.Bins) > 0 {
 		return "", fmt.Errorf(
-			"--asset and --bin do not apply, %s names its program", req.ref,
+			"--asset and --bin do not apply, %s names its program", req.Ref,
 		)
 	}
 
@@ -2016,18 +2022,18 @@ func (e installer) inferGo(ctx context.Context, opts InstallOptions, req request
 		return "", err
 	}
 
-	return e.inferrer(opts).FromGo(ctx, req.ref.Location, infer.GoOptions{
-		Proxy: opts.GoProxy, Version: req.ref.Version, Go: goRef,
+	return e.Inferrer(opts).FromGo(ctx, req.Ref.Location, infer.GoOptions{
+		Proxy: opts.GoProxy, Version: req.Ref.Version, Go: goRef,
 	})
 }
 
 // inferPyPI writes the manifest of a pypi ref. uv installs the package, and the
 // programs run through the package that [runtimes] names for python. An upgrade
 // of a python from PATH would break the programs, so oku requires that package.
-func (e installer) inferPyPI(ctx context.Context, opts InstallOptions, req request) (string, error) {
-	if req.asset != "" || len(req.bins) > 0 {
+func (e Installer) inferPyPI(ctx context.Context, opts Options, req Request) (string, error) {
+	if req.Asset != "" || len(req.Bins) > 0 {
 		return "", fmt.Errorf(
-			"--asset and --bin do not apply, %s lists its download and its programs", req.ref,
+			"--asset and --bin do not apply, %s lists its download and its programs", req.Ref,
 		)
 	}
 
@@ -2038,7 +2044,7 @@ func (e installer) inferPyPI(ctx context.Context, opts InstallOptions, req reque
 
 	if python.Ref == "" {
 		return "", fmt.Errorf(
-			"%s needs python\n%s", req.ref, runtimeHint("python", "python3", e.listPath()),
+			"%s needs python\n%s", req.Ref, RuntimeHint("python", "python3", e.ListPath()),
 		)
 	}
 
@@ -2047,8 +2053,8 @@ func (e installer) inferPyPI(ctx context.Context, opts InstallOptions, req reque
 		return "", err
 	}
 
-	return e.inferrer(opts).FromPyPI(ctx, req.ref.Location, infer.PyPIOptions{
-		Index: opts.PyPIIndex, Version: req.ref.Version, Python: python, UV: uv,
+	return e.Inferrer(opts).FromPyPI(ctx, req.Ref.Location, infer.PyPIOptions{
+		Index: opts.PyPIIndex, Version: req.Ref.Version, Python: python, UV: uv,
 	})
 }
 
@@ -2058,17 +2064,17 @@ func (e installer) inferPyPI(ctx context.Context, opts InstallOptions, req reque
 // manifest that holds the ref, so runtime names a package inside the list's
 // directory relative to that directory. The lock then works in another checkout
 // or home directory.
-func (e installer) runtime(ctx context.Context, opts InstallOptions, name string) (manifest.Dep, string, error) {
+func (e Installer) runtime(ctx context.Context, opts Options, name string) (manifest.Dep, string, error) {
 	// The list's refs are resolved already. A relative path in config.toml
 	// starts at the directory of config.toml, not at the working directory.
-	d, origin := e.runtimes[name], e.listPath()
+	d, origin := e.Runtimes[name], e.ListPath()
 	if d.Ref == "" {
-		config, err := source.Read(e.configPath())
+		config, err := source.Read(e.ConfigPath())
 		if err != nil {
 			return manifest.Dep{}, "", err
 		}
 
-		origin = e.configPath()
+		origin = e.ConfigPath()
 
 		if value, ok := config.Runtimes[name]; ok {
 			if d, err = manifest.ParseDep(value); err != nil {
@@ -2085,12 +2091,12 @@ func (e installer) runtime(ctx context.Context, opts InstallOptions, name string
 		return manifest.Dep{}, "", nil
 	}
 
-	r, err := ref.ParseIn(filepath.Dir(e.configPath()), d.Ref)
+	r, err := ref.ParseIn(filepath.Dir(e.ConfigPath()), d.Ref)
 	if err != nil {
 		return manifest.Dep{}, "", fmt.Errorf("runtimes.%s in %s: %w", name, origin, err)
 	}
 
-	fetched, err := e.fetcher(opts).Fetch(ctx, r, "", ref.Manifest)
+	fetched, err := e.Fetcher(opts).Fetch(ctx, r, "", ref.Manifest)
 	if err != nil {
 		return manifest.Dep{}, "", fmt.Errorf("runtimes.%s in %s: %w", name, origin, err)
 	}
@@ -2100,33 +2106,33 @@ func (e installer) runtime(ctx context.Context, opts InstallOptions, name string
 		return manifest.Dep{}, "", fmt.Errorf("runtimes.%s in %s: %w", name, origin, err)
 	}
 
-	d.Ref = ref.InDir(e.listDir(), r.String())
+	d.Ref = ref.InDir(e.ListDir(), r.String())
 
 	return d, m.Package.Name, nil
 }
 
 // inferAsset and inferBins are the asset and the programs to infer with. A
 // flag wins, and without one an update infers the way the lock recorded.
-func (r request) inferAsset() string {
-	if r.asset != "" {
-		return r.asset
+func (r Request) inferAsset() string {
+	if r.Asset != "" {
+		return r.Asset
 	}
 
-	return r.previous.Asset
+	return r.Previous.Asset
 }
 
-func (r request) inferBins() []string {
-	if len(r.bins) > 0 {
-		return r.bins
+func (r Request) inferBins() []string {
+	if len(r.Bins) > 0 {
+		return r.Bins
 	}
 
-	return r.previous.Bins
+	return r.Previous.Bins
 }
 
 // inferredAs returns v for the lock entry of an inferred manifest, and the zero
 // value for any other.
-func inferredAs[T any](inferred string, req request, v T) T {
-	if inferred != "" || req.previous.Inferred && req.keepVersion {
+func inferredAs[T any](inferred string, req Request, v T) T {
+	if inferred != "" || req.Previous.Inferred && req.KeepVersion {
 		return v
 	}
 
@@ -2135,16 +2141,16 @@ func inferredAs[T any](inferred string, req request, v T) T {
 	return zero
 }
 
-func inferredText(inferred string, req request) string {
-	if inferred == "" && req.previous.Inferred && req.keepVersion {
-		return req.previous.Manifest
+func inferredText(inferred string, req Request) string {
+	if inferred == "" && req.Previous.Inferred && req.KeepVersion {
+		return req.Previous.Manifest
 	}
 
 	return inferred
 }
 
-// platformNames joins the names of platforms with commas.
-func platformNames(platforms []platform.Platform) string {
+// PlatformNames joins the names of platforms with commas.
+func PlatformNames(platforms []platform.Platform) string {
 	names := make([]string, len(platforms))
 	for i, p := range platforms {
 		names[i] = p.String()
@@ -2196,7 +2202,7 @@ type depSet struct {
 	// runtimes holds, for each dep in the order of prefixes, the dep and the
 	// store paths it needs at run time.
 	runtimes [][]string
-	// substituted, cacheNotes and notes collect what the deps report, see
+	// substituted, CacheNotes and notes collect what the deps report, see
 	// installed.
 	substituted []string
 	cacheNotes  []string
@@ -2208,10 +2214,10 @@ type depSet struct {
 // pipeline, so a dep may be an artifact or a build and may have deps of its own.
 // at is where the parent's manifest was read. A relative dep of a manifest in a
 // repo or at a URL is the file beside it there, read at the same commit.
-func (e installer) installDeps(
+func (e Installer) installDeps(
 	ctx context.Context,
-	opts InstallOptions,
-	parent request,
+	opts Options,
+	parent Request,
 	at ref.Fetched,
 	wanted []manifest.Dep,
 ) (depSet, error) {
@@ -2219,16 +2225,16 @@ func (e installer) installDeps(
 
 	base := ""
 
-	switch parent.ref.Kind {
+	switch parent.Ref.Kind {
 	case ref.File:
-		base = filepath.Dir(parent.ref.Location)
+		base = filepath.Dir(parent.Ref.Location)
 	case ref.NPM, ref.PyPI, ref.Go, ref.Cargo:
 		// These infer a manifest that names its runtime relative to the list.
-		base = e.listDir()
+		base = e.ListDir()
 	}
 
-	remote := parent.ref.Kind == ref.Forge || parent.ref.Kind == ref.Git ||
-		parent.ref.Kind == ref.HTTP
+	remote := parent.Ref.Kind == ref.Forge || parent.Ref.Kind == ref.Git ||
+		parent.Ref.Kind == ref.HTTP
 
 	for _, dep := range wanted {
 		beside := remote && ref.IsRelative(dep.Ref)
@@ -2239,7 +2245,7 @@ func (e installer) installDeps(
 		)
 
 		if beside {
-			r, err = ref.Beside(parent.ref, at, dep.Ref)
+			r, err = ref.Beside(parent.Ref, at, dep.Ref)
 		} else {
 			r, err = ref.ParseIn(base, dep.Ref)
 		}
@@ -2257,8 +2263,8 @@ func (e installer) installDeps(
 
 		// A dep is for the platforms its when matches. This machine installs it
 		// only when it is one of them, and the others pin it.
-		onHost := !parent.lockOnly && dep.When.Matches(platform.Host())
-		platforms := slices.DeleteFunc(slices.Clone(parent.platforms), func(p platform.Platform) bool {
+		onHost := !parent.LockOnly && dep.When.Matches(platform.Host())
+		platforms := slices.DeleteFunc(slices.Clone(parent.Platforms), func(p platform.Platform) bool {
 			return !dep.When.Matches(p)
 		})
 
@@ -2279,7 +2285,7 @@ func (e installer) installDeps(
 				theirs = append(theirs, p.String())
 			}
 
-			if kept := parent.previous.FindDepFor(r.String(), theirs); kept.Ref != "" &&
+			if kept := parent.Previous.FindDepFor(r.String(), theirs); kept.Ref != "" &&
 				slices.ContainsFunc(theirs, func(key string) bool { return kept.Platforms[key] != (lock.Platform{}) }) {
 				set.locks = append(set.locks, kept)
 			}
@@ -2287,7 +2293,7 @@ func (e installer) installDeps(
 			continue
 		}
 
-		stack := append(slices.Clone(parent.stack), parent.ref.String())
+		stack := append(slices.Clone(parent.stack), parent.Ref.String())
 		if slices.Contains(stack, r.String()) {
 			return set, fmt.Errorf(
 				"dependency cycle: %s",
@@ -2295,8 +2301,8 @@ func (e installer) installDeps(
 			)
 		}
 
-		previous := parent.previous.FindDepFor(r.String(), keys)
-		keep := parent.keepVersion && previous.Ref != ""
+		previous := parent.Previous.FindDepFor(r.String(), keys)
+		keep := parent.KeepVersion && previous.Ref != ""
 
 		commit, wantManifest := "", ""
 
@@ -2310,39 +2316,39 @@ func (e installer) installDeps(
 		// Each package pins its own deps, so install reuses a dep only when the
 		// ref, the constraint and the lock entry all match.
 		key := fmt.Sprintf(
-			"%s %s %v %v %v %v %v", r, dep.Version, keep, parent.acceptDigest, previous,
+			"%s %s %v %v %v %v %v", r, dep.Version, keep, parent.AcceptDigest, previous,
 			platforms, !onHost,
 		)
 
-		got, err := parent.deps.do(parent.root, key, func() (installed, error) {
-			return e.install(ctx, opts, request{
-				ref:             r,
-				commit:          commit,
-				previous:        previous,
-				wantManifest:    wantManifest,
-				acceptDigest:    parent.acceptDigest,
-				acceptKey:       parent.acceptKey,
-				acceptWeaker:    parent.acceptWeaker,
-				releaseAge:      parent.releaseAge,
-				keepVersion:     keep,
-				platforms:       platforms,
-				strictPlatforms: parent.strictPlatforms,
-				lockOnly:        !onHost,
-				approve:         parent.approve,
-				checkAge:        parent.checkAge,
-				checkTrust:      parent.checkTrust,
-				log:             parent.log,
+		got, err := parent.Deps.do(parent.Root, key, func() (Result, error) {
+			return e.Install(ctx, opts, Request{
+				Ref:             r,
+				Commit:          commit,
+				Previous:        previous,
+				WantManifest:    wantManifest,
+				AcceptDigest:    parent.AcceptDigest,
+				AcceptKey:       parent.AcceptKey,
+				AcceptWeaker:    parent.AcceptWeaker,
+				ReleaseAge:      parent.ReleaseAge,
+				KeepVersion:     keep,
+				Platforms:       platforms,
+				StrictPlatforms: parent.StrictPlatforms,
+				LockOnly:        !onHost,
+				Approve:         parent.Approve,
+				CheckAge:        parent.CheckAge,
+				CheckTrust:      parent.CheckTrust,
+				Log:             parent.Log,
 				constraint:      dep.Version,
 				stack:           stack,
-				root:            parent.root,
-				deps:            parent.deps,
+				Root:            parent.Root,
+				Deps:            parent.Deps,
 			})
 		})
 		if err != nil {
 			return set, fmt.Errorf("dep %s: %w", r, err)
 		}
 
-		set.locks = append(set.locks, got.lock)
+		set.locks = append(set.locks, got.Lock)
 
 		// A dep that is only pinned is not on this machine.
 		if !onHost {
@@ -2351,14 +2357,14 @@ func (e installer) installDeps(
 
 		set.prefixes = append(
 			set.prefixes,
-			store.Dep{Name: got.lock.Name, Prefix: got.profile.StorePath},
+			store.Dep{Name: got.Lock.Name, Prefix: got.Profile.StorePath},
 		)
-		set.substituted = append(set.substituted, got.substituted...)
-		set.cacheNotes = append(set.cacheNotes, got.cacheNotes...)
-		set.notes = append(set.notes, got.notes...)
-		set.host = append(set.host, got.host...)
+		set.substituted = append(set.substituted, got.Substituted...)
+		set.cacheNotes = append(set.cacheNotes, got.CacheNotes...)
+		set.notes = append(set.notes, got.Notes...)
+		set.host = append(set.host, got.Host...)
 
-		for _, path := range got.closure {
+		for _, path := range got.Closure {
 			if !slices.Contains(set.closure, path) {
 				set.closure = append(set.closure, path)
 			}
@@ -2366,8 +2372,8 @@ func (e installer) installDeps(
 
 		var runtime []string
 
-		for _, path := range got.closure {
-			if !slices.Contains(got.profile.BuildOnly, path) {
+		for _, path := range got.Closure {
+			if !slices.Contains(got.Profile.BuildOnly, path) {
 				runtime = append(runtime, path)
 			}
 		}

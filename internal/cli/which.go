@@ -35,7 +35,7 @@ func newWhichCmd(opts Options) *cobra.Command {
 			// A project's profile holds its own programs, and the global profile
 			// holds the rest, so a project looks in both.
 			profiles := []*profile.Profile{e.profile()}
-			if e.project != "" {
+			if e.Project != "" {
 				profiles = append(profiles, e.globalProfile())
 			}
 
@@ -100,7 +100,7 @@ type whichAnswer struct {
 // searchHint is the line that sends the user to `oku search` for program, or
 // nothing when there are no sources to search.
 func (e env) searchHint(program string) string {
-	if config, err := source.Read(e.configPath()); err != nil || len(config.Sources) == 0 {
+	if config, err := source.Read(e.ConfigPath()); err != nil || len(config.Sources) == 0 {
 		return ""
 	}
 

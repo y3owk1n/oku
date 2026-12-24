@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/y3owk1n/oku/internal/install"
 	"github.com/y3owk1n/oku/internal/platform"
 	"github.com/y3owk1n/oku/internal/ui"
 )
@@ -39,60 +40,60 @@ func removed(w io.Writer, format string, args ...any) {
 
 // reportNarrowed says which platforms the package has no artifact or build
 // for, and the when that list now says for it.
-func reportNarrowed(w io.Writer, got installed, listPath string) {
-	if len(got.unsupported) == 0 {
+func reportNarrowed(w io.Writer, got install.Result, listPath string) {
+	if len(got.Unsupported) == 0 {
 		return
 	}
 
 	warn(
 		w, "%s has no artifact or build for %s, so its entry in %s says when = %s",
-		got.lock.Name, platformNames(got.unsupported), listPath, got.when.TOML(),
+		got.Lock.Name, install.PlatformNames(got.Unsupported), listPath, got.When.TOML(),
 	)
 }
 
 // reportUnsandboxed warns that a build's commands ran without the sandbox.
-func reportUnsandboxed(w io.Writer, got installed) {
-	if got.unsandboxed != "" {
+func reportUnsandboxed(w io.Writer, got install.Result) {
+	if got.Unsandboxed != "" {
 		warn(
 			w, "%s was built without the sandbox, because %s\n"+
 				"its build commands could use the network and read your files",
-			got.lock.Name, got.unsandboxed,
+			got.Lock.Name, got.Unsandboxed,
 		)
 	}
 }
 
 // reportNotes prints the warnings about the manifests of a package and its
 // deps.
-func reportNotes(w io.Writer, got installed) {
-	for _, note := range got.notes {
+func reportNotes(w io.Writer, got install.Result) {
+	for _, note := range got.Notes {
 		warn(w, "%s", note)
 	}
 }
 
 // reportCache says which packages came from a cache and which entries oku ignored.
-func reportCache(w io.Writer, got installed) {
-	for _, note := range got.cacheNotes {
+func reportCache(w io.Writer, got install.Result) {
+	for _, note := range got.CacheNotes {
 		warn(w, "%s", note)
 	}
 
-	for _, name := range got.substituted {
+	for _, name := range got.Substituted {
 		fmt.Fprintf(w, "%s came from a cache, nothing was built\n", name)
 	}
 }
 
 // reportInferred says that oku just inferred a manifest, and prints the
 // manifest itself when verbose.
-func reportInferred(w io.Writer, got installed, verbose bool) {
-	if got.inferred == "" {
+func reportInferred(w io.Writer, got install.Result, verbose bool) {
+	if got.Inferred == "" {
 		return
 	}
 
 	why, _ := inferredWhy(got)
 
 	if verbose {
-		fmt.Fprintf(w, "%s %s:\n\n%s\n", got.lock.Ref, why, got.inferred)
+		fmt.Fprintf(w, "%s %s:\n\n%s\n", got.Lock.Ref, why, got.Inferred)
 	} else {
-		warn(w, "%s %s, --verbose prints it", got.lock.Ref, why)
+		warn(w, "%s %s, --verbose prints it", got.Lock.Ref, why)
 	}
 
 	reportNodeRuntime(w, got)
@@ -101,10 +102,10 @@ func reportInferred(w io.Writer, got installed, verbose bool) {
 
 // reportFound names the programs beside an inferred package's own that its
 // manifest leaves out, and the command that adds them.
-func reportFound(w io.Writer, got installed) {
-	if len(got.found) > 0 {
+func reportFound(w io.Writer, got install.Result) {
+	if len(got.Found) > 0 {
 		warn(w, "%s also holds %s, which oku left out\nadd them with: %s",
-			got.lock.Name, strings.Join(got.found, ", "), addBins(got.lock.Ref, got.bins, got.found))
+			got.Lock.Name, strings.Join(got.Found, ", "), addBins(got.Lock.Ref, got.Bins, got.Found))
 	}
 }
 
@@ -120,16 +121,16 @@ func addBins(ref string, bins, found []string) string {
 
 // inferredWhy says where oku took an inferred manifest from, for one package
 // and for several.
-func inferredWhy(got installed) (one, many string) {
+func inferredWhy(got install.Result) (one, many string) {
 	switch {
-	case strings.HasPrefix(got.lock.Ref, "npm:"):
+	case strings.HasPrefix(got.Lock.Ref, "npm:"):
 		return "is an npm package, so oku inferred a manifest from the registry",
 			"are npm packages, so oku inferred their manifests from the registry"
-	case strings.HasPrefix(got.lock.Ref, "cask:"), strings.HasPrefix(got.lock.Ref, "scoop:"),
-		strings.HasPrefix(got.lock.Ref, "aqua:"), strings.HasPrefix(got.lock.Ref, "winget:"):
+	case strings.HasPrefix(got.Lock.Ref, "cask:"), strings.HasPrefix(got.Lock.Ref, "scoop:"),
+		strings.HasPrefix(got.Lock.Ref, "aqua:"), strings.HasPrefix(got.Lock.Ref, "winget:"):
 		return "is a recipe of another package manager, so oku translated it into a manifest",
 			"are recipes of other package managers, so oku translated each into a manifest"
-	case strings.HasPrefix(got.lock.Ref, "http"):
+	case strings.HasPrefix(got.Lock.Ref, "http"):
 		return "is a download and no manifest, so oku inferred one from it",
 			"are downloads and no manifests, so oku inferred one from each"
 	}
@@ -140,14 +141,14 @@ func inferredWhy(got installed) (one, many string) {
 
 // reportInferredTogether is reportInferred for the packages of one sync on a
 // terminal: one note for each source of manifests, which names the packages.
-func reportInferredTogether(w io.Writer, all []installed) {
+func reportInferredTogether(w io.Writer, all []install.Result) {
 	var (
 		order  []string
-		groups = map[string][]installed{}
+		groups = map[string][]install.Result{}
 	)
 
 	for _, got := range all {
-		if got.inferred == "" {
+		if got.Inferred == "" {
 			continue
 		}
 
@@ -169,7 +170,7 @@ func reportInferredTogether(w io.Writer, all []installed) {
 
 		names := make([]string, len(group))
 		for i, got := range group {
-			names[i] = got.lock.Name
+			names[i] = got.Lock.Name
 		}
 
 		_, many := inferredWhy(group[0])
@@ -183,55 +184,55 @@ func reportInferredTogether(w io.Writer, all []installed) {
 }
 
 // reportNodeRuntime warns that an npm package runs the node on PATH.
-func reportNodeRuntime(w io.Writer, got installed) {
-	if strings.HasPrefix(got.lock.Ref, "npm:") && !strings.Contains(got.inferred, "[runtime]") {
+func reportNodeRuntime(w io.Writer, got install.Result) {
+	if strings.HasPrefix(got.Lock.Ref, "npm:") && !strings.Contains(got.Inferred, "[runtime]") {
 		warn(w, "its programs run the node on PATH. To pin one, %s",
-			runtimeHint("node", "node", "config.toml"))
+			install.RuntimeHint("node", "node", "config.toml"))
 	}
 }
 
 // reportAge warns that oku could not check the release time of a version it
 // picked, or that it kept the locked version since it did not take the new one
 // or its build was not approved.
-func reportAge(w io.Writer, got installed) {
-	if got.notApproved != "" {
-		warn(w, "%s stays at %s: %s", got.lock.Name, got.lock.Version, got.notApproved)
+func reportAge(w io.Writer, got install.Result) {
+	if got.NotApproved != "" {
+		warn(w, "%s stays at %s: %s", got.Lock.Name, got.Lock.Version, got.NotApproved)
 	}
 
-	if got.notTaken != "" {
+	if got.NotTaken != "" {
 		warn(w, "%s stays at %s: %s was not taken, since its source gives no release time",
-			got.lock.Name, got.lock.Version, got.notTaken)
+			got.Lock.Name, got.Lock.Version, got.NotTaken)
 	}
 
-	if got.malwareUnchecked != "" {
+	if got.MalwareUnchecked != "" {
 		warn(w, "%s %s, so oku could not check whether OSV lists it as malicious",
-			got.lock.Name, got.malwareUnchecked)
+			got.Lock.Name, got.MalwareUnchecked)
 	}
 
-	for _, version := range got.ageUnknown {
+	for _, version := range got.AgeUnknown {
 		warn(w, "%s %s: its source gives no release time, so the minimum release age did not check it",
-			got.lock.Name, version)
+			got.Lock.Name, version)
 	}
 }
 
 // reportFirstUse tells the user that oku trusted a download unverified.
-func (e env) reportFirstUse(w io.Writer, got installed) {
-	if len(got.firstUseOthers) > 0 {
+func (e env) reportFirstUse(w io.Writer, got install.Result) {
+	if len(got.FirstUseOthers) > 0 {
 		warn(
 			w,
 			"%s publishes no checksum for %s, so oku trusted those downloads and pinned them in %s",
-			got.lock.Name,
-			strings.Join(got.firstUseOthers, ", "),
-			e.lockPath(),
+			got.Lock.Name,
+			strings.Join(got.FirstUseOthers, ", "),
+			e.LockPath(),
 		)
 	}
 
-	if !got.firstUse {
+	if !got.FirstUse {
 		return
 	}
 
 	// A terminal gets the start of the checksum, which is enough to compare.
-	sum := got.lock.Platforms[platform.Host().String()].SHA256
+	sum := got.Lock.Platforms[platform.Host().String()].SHA256
 	if ui.For(w).On() && len(sum) > 12 {
 		sum = sum[:12]
 	}
@@ -239,6 +240,6 @@ func (e env) reportFirstUse(w io.Writer, got installed) {
 	warn(
 		w,
 		"%s publishes no checksum, so oku trusted this download and pinned sha256 %s in %s",
-		got.lock.Name, sum, e.lockPath(),
+		got.Lock.Name, sum, e.LockPath(),
 	)
 }

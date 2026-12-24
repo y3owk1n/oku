@@ -23,7 +23,7 @@ import (
 // that includes the list, and an oku.lock that starts from the lock beside it,
 // so the following sync installs what that lock pinned.
 func adopt(cmd *cobra.Command, opts Options, e env, arg string) error {
-	own, err := list.Read(e.listPath())
+	own, err := list.Read(e.ListPath())
 	if err != nil {
 		return err
 	}
@@ -46,11 +46,11 @@ func adopt(cmd *cobra.Command, opts Options, e env, arg string) error {
 		return fmt.Errorf(
 			"%s already holds a list, so oku will not replace it\n"+
 				"add %q to its include array and run `oku sync`",
-			e.listPath(), r.String(),
+			e.ListPath(), r.String(),
 		)
 	}
 
-	fetcher := e.fetcher(opts.InstallOptions)
+	fetcher := e.Fetcher(opts.Options)
 
 	fetched, err := fetcher.Fetch(cmd.Context(), r, "", ref.List)
 	if err != nil {
@@ -97,11 +97,11 @@ func adopt(cmd *cobra.Command, opts Options, e env, arg string) error {
 	}}, adopted.Includes...)
 
 	content := fmt.Sprintf("# Set up with `oku sync %s`.\ninclude = [%q]\n", r, r.String())
-	if err := list.WriteFile(e.listPath(), []byte(content)); err != nil {
+	if err := list.WriteFile(e.ListPath(), []byte(content)); err != nil {
 		return err
 	}
 
-	return adopted.Write(e.lockPath())
+	return adopted.Write(e.LockPath())
 }
 
 // besideList rewrites the relative refs of a published lock into refs of the

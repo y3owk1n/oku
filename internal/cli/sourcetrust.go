@@ -60,16 +60,16 @@ func (u untrustedError) list() string {
 // trusted ref names in turn, such as a dep or an include of an include, is
 // trusted with it.
 func (e env) untrusted() (map[string][]string, error) {
-	if e.project == "" {
+	if e.Project == "" {
 		return nil, nil
 	}
 
-	own, err := list.Read(e.listPath())
+	own, err := list.Read(e.ListPath())
 	if err != nil {
 		return nil, err
 	}
 
-	config, err := source.Read(e.configPath())
+	config, err := source.Read(e.ConfigPath())
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +85,7 @@ func (e env) untrusted() (map[string][]string, error) {
 
 	found := map[string][]string{}
 	check := func(what, s string) error {
-		r, err := ref.ParseIn(e.project, s)
+		r, err := ref.ParseIn(e.Project, s)
 		if err != nil {
 			return fmt.Errorf("%s: %w", what, err)
 		}
@@ -144,7 +144,7 @@ func (e env) trustProject(cmd *cobra.Command, opts Options, yes bool) error {
 		defer status.Pause(cmd.Context())()
 
 		terminal := cmd.ErrOrStderr()
-		fmt.Fprintf(terminal, "%s installs from sources you have not trusted:\n%s", e.project, refused.list())
+		fmt.Fprintf(terminal, "%s installs from sources you have not trusted:\n%s", e.Project, refused.list())
 
 		if !confirm(cmd.InOrStdin(), terminal, "trust them?") {
 			return errors.New("not trusted, nothing was installed")
@@ -157,7 +157,7 @@ func (e env) trustProject(cmd *cobra.Command, opts Options, yes bool) error {
 // refuseUntrusted is the error for the origins, with where oku.lock says each
 // of their packages downloads from.
 func (e env) refuseUntrusted(origins map[string][]string) (untrustedError, error) {
-	locked, err := lock.Read(e.lockPath())
+	locked, err := lock.Read(e.LockPath())
 	if err != nil {
 		return untrustedError{}, err
 	}
@@ -174,7 +174,7 @@ func (e env) refuseUntrusted(origins map[string][]string) (untrustedError, error
 		}
 	}
 
-	return untrustedError{project: e.project, origins: origins, downloads: downloads}, nil
+	return untrustedError{project: e.Project, origins: origins, downloads: downloads}, nil
 }
 
 // publishers names who serves the downloads that p pins for this machine, or

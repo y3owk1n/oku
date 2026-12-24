@@ -84,11 +84,11 @@ func (e env) readSavedLists() (savedLists, error) {
 		err   error
 	)
 
-	if files.List, files.HadList, err = readIfExists(e.listPath()); err != nil {
+	if files.List, files.HadList, err = readIfExists(e.ListPath()); err != nil {
 		return files, err
 	}
 
-	files.Lock, files.HadLock, err = readIfExists(e.lockPath())
+	files.Lock, files.HadLock, err = readIfExists(e.LockPath())
 
 	return files, err
 }
@@ -196,7 +196,7 @@ func (e env) plan(cmd *cobra.Command, opts Options, c change) (pending, exposePl
 	}
 
 	p := pending{
-		Project: e.project, From: prof.Current(), To: c.to,
+		Project: e.Project, From: prof.Current(), To: c.to,
 		Staged: c.staged, Elevated: plan.elevated,
 	}
 
@@ -291,7 +291,7 @@ func (e env) describe(cmd *cobra.Command, c change, plan exposePlan) error {
 		all = append(all, wouldChange{Would: "change", Kind: "file", Target: target})
 	}
 
-	if e.project == "" {
+	if e.Project == "" {
 		ledger, err := expose.ReadLedger(e.data)
 		if err != nil {
 			return err
@@ -402,7 +402,7 @@ func (e env) lockChanges(next []byte, all []wouldChange) ([]wouldChange, error) 
 		return nil, nil
 	}
 
-	path := e.lockPath()
+	path := e.LockPath()
 
 	before, err := lock.Read(path)
 	if err != nil {
@@ -489,8 +489,8 @@ func (e env) restoreLists(p pending) ([]string, error) {
 		path, before, started string
 		hadBefore, hadStarted bool
 	}{
-		{e.listPath(), p.Before.List, p.Started.List, p.Before.HadList, p.Started.HadList},
-		{e.lockPath(), p.Before.Lock, p.Started.Lock, p.Before.HadLock, p.Started.HadLock},
+		{e.ListPath(), p.Before.List, p.Started.List, p.Before.HadList, p.Started.HadList},
+		{e.LockPath(), p.Before.Lock, p.Started.Lock, p.Before.HadLock, p.Started.HadLock},
 	} {
 		now, has, err := readIfExists(file.path)
 		if err != nil {
@@ -522,7 +522,7 @@ func (e env) restoreLists(p pending) ([]string, error) {
 func (e env) revert(ctx context.Context, opts Options, p pending) ([]string, error) {
 	defer status.Start(ctx, "undoing the change")()
 
-	e.project = p.Project
+	e.Project = p.Project
 	prof := e.profile()
 
 	kept, err := e.restoreLists(p)
@@ -534,7 +534,7 @@ func (e env) revert(ctx context.Context, opts Options, p pending) ([]string, err
 		return kept, fmt.Errorf("could not activate generation %d again: %w", p.From, err)
 	}
 
-	if e.project == "" {
+	if e.Project == "" {
 		pkgs, err := prof.PackagesOf(p.From)
 		if err != nil {
 			return kept, err

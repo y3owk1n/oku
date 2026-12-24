@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/y3owk1n/oku/internal/install"
 	"github.com/y3owk1n/oku/internal/list"
 	"github.com/y3owk1n/oku/internal/lock"
 	"github.com/y3owk1n/oku/internal/platform"
@@ -140,7 +141,7 @@ nothing. --manifest prints the manifest add would use, ready to save as a file.`
 // oku.toml gets the expanded ref, so a list works on a machine that does not
 // define the alias.
 func (e env) parseRef(arg string) (ref.Ref, error) {
-	sources, err := source.Read(e.configPath())
+	sources, err := source.Read(e.ConfigPath())
 	if err != nil {
 		return ref.Ref{}, err
 	}
@@ -184,41 +185,41 @@ func withRepoHint(err error, arg string) error {
 // runtimes that a registry package runs through.
 func addRequest(
 	cmd *cobra.Command, opts Options, arg string, when platform.When, asset string,
-) (env, request, *lock.Lock, error) {
+) (env, install.Request, *lock.Lock, error) {
 	e, err := scopedEnv(cmd, opts)
 	if err != nil {
-		return e, request{}, nil, err
+		return e, install.Request{}, nil, err
 	}
 
 	r, err := e.parseRef(arg)
 	if err != nil {
-		return e, request{}, nil, err
+		return e, install.Request{}, nil, err
 	}
 
-	locked, err := lock.Read(e.lockPath())
+	locked, err := lock.Read(e.LockPath())
 	if err != nil {
-		return e, request{}, nil, err
+		return e, install.Request{}, nil, err
 	}
 
 	previous := previousOf(locked, r, asset)
 
-	own, err := list.Read(e.listPath())
+	own, err := list.Read(e.ListPath())
 	if err != nil {
-		return e, request{}, nil, err
+		return e, install.Request{}, nil, err
 	}
 
 	platforms, strict := e.lockPlatforms(own, when)
 
 	age, err := releaseAge(cmd, own, own.Packages[previous.Name])
 	if err != nil {
-		return e, request{}, nil, err
+		return e, install.Request{}, nil, err
 	}
 
 	// A when that leaves out this machine pins the package for the lock
 	// platforms it matches, as sync does.
 	lockOnly := !when.Here()
 	if lockOnly && len(platforms) == 0 {
-		return e, request{}, nil, fmt.Errorf(
+		return e, install.Request{}, nil, fmt.Errorf(
 			"--when leaves out this machine, %s, and matches no platform of [lock], so there is nothing to pin",
 			platform.Host(),
 		)
@@ -226,28 +227,28 @@ func addRequest(
 
 	// A package of a registry runs through, or builds with, the runtime that
 	// the list names.
-	if e.inferrerOf(r.Kind) != nil {
+	if e.InferrerOf(r.Kind) != nil {
 		all, err := e.mergedList(cmd, opts)
 		if err != nil {
-			return e, request{}, nil, err
+			return e, install.Request{}, nil, err
 		}
 
-		e.runtimes = all.runtimes
+		e.Runtimes = all.runtimes
 	}
 
-	return e, request{
-		ref:             r,
-		previous:        previous,
-		name:            previous.Name,
-		asset:           asset,
-		platforms:       platforms,
-		strictPlatforms: strict,
-		fit:             fitNarrow,
-		when:            when,
-		lockOnly:        lockOnly,
-		releaseAge:      age,
-		signingKey:      own.Packages[previous.Name].SigningKey,
-		signerWorkflow:  own.Packages[previous.Name].SignerWorkflow,
+	return e, install.Request{
+		Ref:             r,
+		Previous:        previous,
+		Name:            previous.Name,
+		Asset:           asset,
+		Platforms:       platforms,
+		StrictPlatforms: strict,
+		Fit:             install.FitNarrow,
+		When:            when,
+		LockOnly:        lockOnly,
+		ReleaseAge:      age,
+		SigningKey:      own.Packages[previous.Name].SigningKey,
+		SignerWorkflow:  own.Packages[previous.Name].SignerWorkflow,
 	}, locked, nil
 }
 
@@ -311,25 +312,25 @@ func runAdd(
 	}
 
 	// Typing a ref trusts its source.
-	if err := e.trustTyped(req.ref); err != nil {
+	if err := e.trustTyped(req.Ref); err != nil {
 		return false, err
 	}
 
-	r := req.ref
-	req.fromSource, req.bins = fromSource, bins
-	req.service, req.acceptKey, req.system = enable, flags.acceptKey, system
-	req.acceptWeaker = flags.acceptWeaker
-	req.verbose, req.approve, req.log = flags.verbose, e.approver(cmd, opts, flags), buildLog(cmd, flags)
-	req.checkAge, req.checkTrust = e.ageChecker(cmd, opts, flags), e.trustChecker(cmd, opts, flags)
+	r := req.Ref
+	req.FromSource, req.Bins = fromSource, bins
+	req.Service, req.AcceptKey, req.System = enable, flags.acceptKey, system
+	req.AcceptWeaker = flags.acceptWeaker
+	req.Verbose, req.Approve, req.Log = flags.verbose, e.approver(cmd, opts, flags), buildLog(cmd, flags)
+	req.CheckAge, req.CheckTrust = e.ageChecker(cmd, opts, flags), e.trustChecker(cmd, opts, flags)
 
-	got, err := e.install(cmd.Context(), opts.InstallOptions, req)
+	got, err := e.Install(cmd.Context(), opts.Options, req)
 	if err != nil {
 		return false, notFound(arg, err)
 	}
 
-	locked.Set(got.lock)
+	locked.Set(got.Lock)
 
-	lockData, err := locked.Bytes(e.lockPath())
+	lockData, err := locked.Bytes(e.LockPath())
 	if err != nil {
 		return false, err
 	}
@@ -339,8 +340,8 @@ func runAdd(
 	// oku only pins a package that has nothing for this machine, so the current
 	// generation stays.
 	c := change{to: prof.Current(), system: system, yes: flags.yes}
-	if !got.lockOnly {
-		if c.to, err = prof.Add(got.profile, hostOf(got.profile.Name, got), lockData); err != nil {
+	if !got.LockOnly {
+		if c.to, err = prof.Add(got.Profile, hostOf(got.Profile.Name, got), lockData); err != nil {
 			return false, err
 		}
 
@@ -348,7 +349,7 @@ func runAdd(
 	}
 
 	// install narrows a when to the platforms the manifest has something for.
-	entryWhen := got.when
+	entryWhen := got.When
 	if entryWhen == nil {
 		entryWhen = when
 	}
@@ -356,51 +357,51 @@ func runAdd(
 	c.commit = func() error {
 		// No flag of add writes the entry's minimum release age or run_as, so they
 		// stay. run_as means something in system scope only.
-		own, err := list.Read(e.listPath())
+		own, err := list.Read(e.ListPath())
 		if err != nil {
 			return err
 		}
 
 		runAs := ""
 		if system {
-			runAs = own.Packages[got.lock.Name].RunAs
+			runAs = own.Packages[got.Lock.Name].RunAs
 		}
 
 		err = list.Set(
-			e.listPath(),
-			got.lock.Name,
+			e.ListPath(),
+			got.Lock.Name,
 			list.Entry{
-				Ref:            ref.InDir(filepath.Dir(e.listPath()), r.String()),
+				Ref:            ref.InDir(filepath.Dir(e.ListPath()), r.String()),
 				Version:        r.Version,
 				Service:        enable,
 				System:         system,
 				RunAs:          runAs,
 				When:           entryWhen,
-				Asset:          got.lock.Asset,
-				Bins:           got.lock.Bins,
+				Asset:          got.Lock.Asset,
+				Bins:           got.Lock.Bins,
 				FromSource:     fromSource,
-				MinReleaseAge:  own.Packages[got.lock.Name].MinReleaseAge,
-				SigningKey:     own.Packages[got.lock.Name].SigningKey,
-				SignerWorkflow: own.Packages[got.lock.Name].SignerWorkflow,
+				MinReleaseAge:  own.Packages[got.Lock.Name].MinReleaseAge,
+				SigningKey:     own.Packages[got.Lock.Name].SigningKey,
+				SignerWorkflow: own.Packages[got.Lock.Name].SignerWorkflow,
 			},
 		)
 		if err != nil {
 			return err
 		}
 
-		return locked.Write(e.lockPath())
+		return locked.Write(e.LockPath())
 	}
 
 	if err := e.apply(cmd, opts, c); err != nil {
 		return false, err
 	}
 
-	if err := tellMissing(cmd.ErrOrStderr(), opts, hostOf(got.profile.Name, got)); err != nil {
+	if err := tellMissing(cmd.ErrOrStderr(), opts, hostOf(got.Profile.Name, got)); err != nil {
 		return false, err
 	}
 
 	reportInferred(cmd.ErrOrStderr(), got, flags.verbose)
-	reportNarrowed(cmd.ErrOrStderr(), got, e.listPath())
+	reportNarrowed(cmd.ErrOrStderr(), got, e.ListPath())
 
 	e.reportFirstUse(cmd.ErrOrStderr(), got)
 	reportAge(cmd.ErrOrStderr(), got)
@@ -409,9 +410,9 @@ func runAdd(
 	reportCache(cmd.ErrOrStderr(), got)
 	s := ui.For(cmd.OutOrStdout())
 
-	if got.lockOnly {
+	if got.LockOnly {
 		fmt.Fprintln(cmd.OutOrStdout(), s.Done(
-			"added "+s.Bold(got.lock.Name)+" "+got.lock.Version+
+			"added "+s.Bold(got.Lock.Name)+" "+got.Lock.Version+
 				", pinned and not installed on "+platform.Host().String(),
 		))
 
@@ -419,10 +420,10 @@ func runAdd(
 	}
 
 	fmt.Fprintln(cmd.OutOrStdout(), s.Done(
-		"added "+s.Bold(got.lock.Name)+" "+got.lock.VersionOn(platform.Host().String()),
+		"added "+s.Bold(got.Lock.Name)+" "+got.Lock.VersionOn(platform.Host().String()),
 	))
 
-	programs, _ := filepath.Glob(filepath.Join(got.profile.StorePath, "bin", "*"))
+	programs, _ := filepath.Glob(filepath.Join(got.Profile.StorePath, "bin", "*"))
 
 	return len(programs) > 0, nil
 }
@@ -440,7 +441,7 @@ func reportPath(cmd *cobra.Command, opts Options, e env, packages int) {
 
 	switch {
 	case slices.Contains(filepath.SplitList(os.Getenv("PATH")), prof.BinDir()):
-	case e.project != "":
+	case e.Project != "":
 		warn(cmd.ErrOrStderr(), "this project's programs are in %s", prof.BinDir())
 	default:
 		// One hook line puts oku and its programs on PATH, see "oku hook --help".

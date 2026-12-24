@@ -77,7 +77,7 @@ func runApp(
 	}
 	defer held.done()
 
-	program, err := starts(held.pkgs[0].profile, ref, app)
+	program, err := starts(held.pkgs[0].Profile, ref, app)
 	if err != nil {
 		return err
 	}

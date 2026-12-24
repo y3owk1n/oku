@@ -132,7 +132,7 @@ func (e env) loadList(
 	locked *lock.Lock,
 	refresh listReview,
 ) (merged, error) {
-	own, err := list.Read(e.listPath())
+	own, err := list.Read(e.ListPath())
 	if err != nil {
 		return merged{}, err
 	}
@@ -150,10 +150,10 @@ func (e env) loadList(
 
 	m := &merger{
 		ctx:      ctx,
-		fetcher:  e.fetcher(opts.InstallOptions),
+		fetcher:  e.Fetcher(opts.Options),
 		locked:   locked,
 		refresh:  refresh,
-		project:  e.project,
+		project:  e.Project,
 		packages: map[string]listed{},
 		files:    map[fileKey]listedFile{},
 		vars:     map[string]string{},
@@ -164,7 +164,7 @@ func (e env) loadList(
 		seen:     map[string]bool{},
 	}
 
-	if err := m.merge(own, e.listPath(), filepath.Dir(e.listPath()), nil, "", nil, 0); err != nil {
+	if err := m.merge(own, e.ListPath(), filepath.Dir(e.ListPath()), nil, "", nil, 0); err != nil {
 		return merged{}, err
 	}
 

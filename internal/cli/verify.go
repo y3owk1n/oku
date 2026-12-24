@@ -126,7 +126,7 @@ func runVerify(cmd *cobra.Command, opts Options, repair, record bool) error {
 	}
 
 	for _, v := range changed {
-		if err := e.store().Remove(v.Path); err != nil {
+		if err := e.Store().Remove(v.Path); err != nil {
 			return fmt.Errorf("remove %s: %w", filepath.Base(v.Path), err)
 		}
 	}

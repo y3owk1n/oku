@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/y3owk1n/oku/internal/infer"
+	"github.com/y3owk1n/oku/internal/install"
 	"github.com/y3owk1n/oku/internal/lock"
 	"github.com/y3owk1n/oku/internal/manifest"
 	"github.com/y3owk1n/oku/internal/platform"
@@ -90,16 +91,16 @@ func runPlan(cmd *cobra.Command, opts Options, args []string, flags planFlags) e
 			return err
 		}
 
-		req.fromSource, req.bins = flags.fromSource, flags.bins
-		req.acceptKey, req.acceptWeaker, req.verbose = flags.acceptKey, flags.acceptWeaker, flags.verbose
+		req.FromSource, req.Bins = flags.fromSource, flags.bins
+		req.AcceptKey, req.AcceptWeaker, req.Verbose = flags.acceptKey, flags.acceptWeaker, flags.verbose
 
 		if flags.manifest {
 			// A manifest to keep serves every platform, not only the lock's.
-			req.platforms = slices.DeleteFunc(platform.All(), func(p platform.Platform) bool {
+			req.Platforms = slices.DeleteFunc(platform.All(), func(p platform.Platform) bool {
 				return p == platform.Host()
 			})
 
-			fetched, _, err := e.manifestData(cmd.Context(), opts.InstallOptions, req)
+			fetched, _, err := e.ManifestData(cmd.Context(), opts.Options, req)
 			if err != nil {
 				return notFound(arg, err)
 			}
@@ -108,8 +109,8 @@ func runPlan(cmd *cobra.Command, opts Options, args []string, flags planFlags) e
 
 			// Only an install of the tree shows which of its packages have install
 			// scripts, and --manifest installs nothing.
-			if m, err := manifest.Parse(fetched.Data, req.ref.String()); err == nil &&
-				req.ref.Kind == ref.NPM && store.CanCrossVendor(m.Build, platform.Host()) {
+			if m, err := manifest.Parse(fetched.Data, req.Ref.String()); err == nil &&
+				req.Ref.Kind == ref.NPM && store.CanCrossVendor(m.Build, platform.Host()) {
 				warn(
 					cmd.ErrOrStderr(),
 					"this manifest names no install scripts, since oku finds them when npm installs the tree. `oku add %s` names them in scripts and asks first.",
@@ -183,10 +184,10 @@ func runPlan(cmd *cobra.Command, opts Options, args []string, flags planFlags) e
 func (e env) planAdd(
 	ctx context.Context,
 	opts Options,
-	req request,
+	req install.Request,
 	locked *lock.Lock,
 ) (planned, error) {
-	fetched, inferred, err := e.manifestData(ctx, opts.InstallOptions, req)
+	fetched, inferred, err := e.ManifestData(ctx, opts.Options, req)
 	if err != nil {
 		return planned{}, err
 	}
@@ -196,7 +197,7 @@ func (e env) planAdd(
 	// The error has the hints of add, because the user never saw the inferred
 	// manifest.
 	if err != nil && inferred.Text != "" {
-		return planned{}, fmt.Errorf("%w\n%s", err, inferredHints(req, inferred))
+		return planned{}, fmt.Errorf("%w\n%s", err, install.InferredHints(req, inferred))
 	}
 
 	return p, err
@@ -206,12 +207,12 @@ func (e env) planAdd(
 func (e env) planFrom(
 	ctx context.Context,
 	opts Options,
-	req request,
+	req install.Request,
 	locked *lock.Lock,
 	fetched ref.Fetched,
 	inferred infer.Inferred,
 ) (planned, error) {
-	m, err := manifest.Parse(fetched.Data, req.ref.String())
+	m, err := manifest.Parse(fetched.Data, req.Ref.String())
 	if err != nil {
 		return planned{}, err
 	}
@@ -220,32 +221,32 @@ func (e env) planFrom(
 	// platform of the lock.
 	host := platform.Host()
 
-	fits, unsupported := supportedTargets(m, req)
+	fits, unsupported := install.SupportedTargets(m, req)
 	if len(fits) == 0 {
-		return planned{}, noSupportError(m, unsupported)
+		return planned{}, install.NoSupportError(m, unsupported)
 	}
 
 	if len(unsupported) > 0 {
-		req.platforms = slices.DeleteFunc(slices.Clone(req.platforms), func(p platform.Platform) bool {
+		req.Platforms = slices.DeleteFunc(slices.Clone(req.Platforms), func(p platform.Platform) bool {
 			return !m.Supports(p)
 		})
-		req.lockOnly = req.lockOnly || !m.Supports(host)
+		req.LockOnly = req.LockOnly || !m.Supports(host)
 	}
 
-	m, release, _, _, err := e.pickRelease(ctx, opts.InstallOptions, req, fetched)
+	m, release, _, _, err := e.PickRelease(ctx, opts.Options, req, fetched)
 	if err != nil {
 		return planned{}, err
 	}
 
 	// The plan stops where add would, at a version that OSV lists as malicious.
-	if ecosystem := osvEcosystems[req.ref.Kind]; ecosystem != "" {
-		if ids, err := e.osv(opts.InstallOptions).Malicious(ctx, ecosystem, req.ref.Location, release.Version); err == nil && len(ids) > 0 {
-			return planned{}, maliciousError(req.ref, release.Version, ids)
+	if ecosystem := install.OSVEcosystems[req.Ref.Kind]; ecosystem != "" {
+		if ids, err := e.OSV(opts.Options).Malicious(ctx, ecosystem, req.Ref.Location, release.Version); err == nil && len(ids) > 0 {
+			return planned{}, install.MaliciousError(req.Ref, release.Version, ids)
 		}
 	}
 
 	p := planned{
-		Ref:            req.ref.String(),
+		Ref:            req.Ref.String(),
 		Name:           m.Package.Name,
 		Version:        m.Version.Value,
 		Description:    m.Package.Description,
@@ -261,7 +262,7 @@ func (e env) planFrom(
 		SigningKey:     m.Package.SigningKey,
 		SignerWorkflow: m.Package.SignerWorkflow,
 		Deps:           depNames(m.Runtime.Deps),
-		List:           e.listPath(),
+		List:           e.ListPath(),
 	}
 
 	for _, at := range platform.All() {
@@ -280,19 +281,19 @@ func (e env) planFrom(
 
 	p.Env = slices.Sorted(maps.Keys(m.Env))
 
-	if req.lockOnly {
+	if req.LockOnly {
 		p.Install = "pin"
 
 		return p, nil
 	}
 
-	artifact, build, err := hostStrategy(m, req, host)
+	artifact, build, err := install.HostStrategy(m, req, host)
 	if err != nil {
 		return planned{}, err
 	}
 
-	previous := req.previous.Platforms[host.String()]
-	sameVersion := req.previous.VersionOn(host.String()) == p.Version
+	previous := req.Previous.Platforms[host.String()]
+	sameVersion := req.Previous.VersionOn(host.String()) == p.Version
 
 	if build {
 		p.Install = "build"
@@ -319,17 +320,17 @@ func (e env) planFrom(
 				return planned{}, err
 			}
 
-			pinned := sameVersion && previous.Strategy == strategyBuild && previous.SHA256 != "" &&
-				!req.acceptDigest
+			pinned := sameVersion && previous.Strategy == install.StrategyBuild && previous.SHA256 != "" &&
+				!req.AcceptDigest
 
-			p.Verified = sourceVerified(m, release, host, pinned, previous)
-			if err := req.checkVerified(host, p.Verified); err != nil {
+			p.Verified = install.SourceVerified(m, release, host, pinned, previous)
+			if err := req.CheckVerified(host, p.Verified); err != nil {
 				return planned{}, err
 			}
 
 			p.Verify = verifyText(p.Verified, src.SHA256URL, pinned, false)
 
-			if err := e.store().Reachable(ctx, p.URL); err != nil {
+			if err := e.Store().Reachable(ctx, p.URL); err != nil {
 				return planned{}, fmt.Errorf("%s: %w", m.Package.Name, err)
 			}
 		}
@@ -358,9 +359,9 @@ func (e env) planFrom(
 		}
 	}
 
-	auth := e.fetcher(opts.InstallOptions).Hosts.AuthFor(m.Version.From, m.Version.Repo)
+	auth := e.Fetcher(opts.Options).Hosts.AuthFor(m.Version.From, m.Version.Repo)
 	for _, url := range urls {
-		if err := e.store().As(auth).Reachable(ctx, url); err != nil {
+		if err := e.Store().As(auth).Reachable(ctx, url); err != nil {
 			return planned{}, err
 		}
 	}
@@ -385,10 +386,10 @@ func (e env) planFrom(
 	// The same digest that install keeps from oku.lock.
 	stated := artifact.SHA256 != "" || artifact.SHA256URL != "" || release.Digests[artifact.URL] != ""
 	pinned := sameVersion && previous.URL == artifact.URL && previous.SHA256 != "" &&
-		(!req.acceptDigest || !stated)
+		(!req.AcceptDigest || !stated)
 
-	p.Verified = pinVerified(artifactVerified(m, artifact, release), pinned, previous)
-	if err := req.checkVerified(host, p.Verified); err != nil {
+	p.Verified = install.PinVerified(install.ArtifactVerified(m, artifact, release), pinned, previous)
+	if err := req.CheckVerified(host, p.Verified); err != nil {
 		return planned{}, err
 	}
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/y3owk1n/oku/internal/install"
 	"github.com/y3owk1n/oku/internal/list"
 )
 
@@ -111,7 +112,7 @@ func (f *pickFlags) register(cmd *cobra.Command) {
 // opened holds the packages an install for "shell" or "run" put in the store,
 // and the environment their programs run with.
 type opened struct {
-	pkgs []installed
+	pkgs []install.Result
 	// done deletes the record that keeps gc from deleting the packages while
 	// the program runs.
 	done func()
@@ -154,7 +155,7 @@ func openRefs(
 
 	var bins, paths []string
 
-	own, err := list.Read(e.listPath())
+	own, err := list.Read(e.ListPath())
 	if err != nil {
 		return opened{}, err
 	}
@@ -172,38 +173,38 @@ func openRefs(
 
 		// A package of a registry runs through, or builds with, the runtime that
 		// the list names.
-		if e.inferrerOf(r.Kind) != nil && e.runtimes == nil {
+		if e.InferrerOf(r.Kind) != nil && e.Runtimes == nil {
 			all, err := e.mergedList(cmd, opts)
 			if err != nil {
 				return opened{}, err
 			}
 
-			e.runtimes = all.runtimes
+			e.Runtimes = all.runtimes
 		}
 
-		got, err := e.install(cmd.Context(), opts.InstallOptions, request{
-			ref:          r,
-			releaseAge:   age,
-			asset:        chosen.asset,
-			bins:         chosen.bins,
-			fromSource:   chosen.fromSource,
-			acceptKey:    flags.acceptKey,
-			acceptWeaker: flags.acceptWeaker,
-			approve:      e.approver(cmd, opts, flags),
-			checkAge:     e.ageChecker(cmd, opts, flags),
-			checkTrust:   e.trustChecker(cmd, opts, flags),
-			log:          buildLog(cmd, flags),
+		got, err := e.Install(cmd.Context(), opts.Options, install.Request{
+			Ref:          r,
+			ReleaseAge:   age,
+			Asset:        chosen.asset,
+			Bins:         chosen.bins,
+			FromSource:   chosen.fromSource,
+			AcceptKey:    flags.acceptKey,
+			AcceptWeaker: flags.acceptWeaker,
+			Approve:      e.approver(cmd, opts, flags),
+			CheckAge:     e.ageChecker(cmd, opts, flags),
+			CheckTrust:   e.trustChecker(cmd, opts, flags),
+			Log:          buildLog(cmd, flags),
 		})
 		if err != nil {
 			return opened{}, err
 		}
 
 		// shell and run write no lock, so there is nothing to pin the digest in.
-		if got.firstUse {
+		if got.FirstUse {
 			fmt.Fprintf(
 				cmd.ErrOrStderr(),
 				"%s publishes no checksum, so oku trusted this download\n",
-				got.lock.Name,
+				got.Lock.Name,
 			)
 		}
 
@@ -212,10 +213,10 @@ func openRefs(
 		reportCache(cmd.ErrOrStderr(), got)
 
 		held.pkgs = append(held.pkgs, got)
-		bins = append(bins, filepath.Join(got.profile.StorePath, "bin"))
-		paths = append(paths, got.closure...)
+		bins = append(bins, filepath.Join(got.Profile.StorePath, "bin"))
+		paths = append(paths, got.Closure...)
 
-		for name, value := range got.profile.Env {
+		for name, value := range got.Profile.Env {
 			held.environ = append(held.environ, name+"="+value)
 		}
 	}

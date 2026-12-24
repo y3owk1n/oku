@@ -19,6 +19,7 @@ import (
 	"github.com/y3owk1n/oku/internal/dirs"
 	"github.com/y3owk1n/oku/internal/expose"
 	"github.com/y3owk1n/oku/internal/forge"
+	"github.com/y3owk1n/oku/internal/install"
 	"github.com/y3owk1n/oku/internal/list"
 	"github.com/y3owk1n/oku/internal/osv"
 	"github.com/y3owk1n/oku/internal/profile"
@@ -35,7 +36,7 @@ import (
 
 // Options are the values main and the tests pass to the command tree.
 type Options struct {
-	InstallOptions
+	install.Options
 
 	Version string
 	// Executable is the path of the running binary, which "self uninstall"
@@ -429,7 +430,7 @@ const usageTemplate = `{{heading "Usage"}}{{if .Runnable}}
 // env is what a command works with. The installer has the list in use and where
 // oku keeps its files, apart from the data directory.
 type env struct {
-	installer
+	install.Installer
 
 	data string
 }
@@ -440,7 +441,7 @@ func loadEnv() (env, error) {
 		err error
 	)
 
-	if e.config, err = dirs.Config(); err != nil {
+	if e.Config, err = dirs.Config(); err != nil {
 		return e, err
 	}
 
@@ -448,27 +449,27 @@ func loadEnv() (env, error) {
 		return e, err
 	}
 
-	if e.cache, err = dirs.Cache(); err != nil {
+	if e.Cache, err = dirs.Cache(); err != nil {
 		return e, err
 	}
 
-	config, err := source.Read(filepath.Join(e.config, source.FileName))
+	config, err := source.Read(filepath.Join(e.Config, source.FileName))
 	if err != nil {
 		return e, err
 	}
 
-	e.net = config.Policy()
-	e.transport = e.net.Transport(http.DefaultTransport.(*http.Transport).Clone())
-	e.storeTransport = store.Transport(e.net)
-	e.forgeHosts = config.Forge.Hosts
-	e.hosts.Net = e.net
-	e.hosts.HTTP = &http.Client{Transport: e.transport, CheckRedirect: forge.CheckRedirect}
-	e.sigstore = sigstore.Public(filepath.Join(e.cache, "sigstore"), e.hosts.HTTP)
-	e.osvClient = osv.Client{Base: osv.API, HTTP: e.hosts.HTTP}
+	e.Net = config.Policy()
+	e.Transport = e.Net.Transport(http.DefaultTransport.(*http.Transport).Clone())
+	e.StoreTransport = store.Transport(e.Net)
+	e.ForgeHosts = config.Forge.Hosts
+	e.Hosts.Net = e.Net
+	e.Hosts.HTTP = &http.Client{Transport: e.Transport, CheckRedirect: forge.CheckRedirect}
+	e.Sigstore = sigstore.Public(filepath.Join(e.Cache, "sigstore"), e.Hosts.HTTP)
+	e.OSVClient = osv.Client{Base: osv.API, HTTP: e.Hosts.HTTP}
 
-	e.root = e.data
+	e.Root = e.data
 	if config.StoreRoot != "" {
-		e.root = config.StoreRoot
+		e.Root = config.StoreRoot
 	}
 
 	return e, nil
@@ -483,14 +484,14 @@ func scopedEnv(cmd *cobra.Command, opts Options) (env, error) {
 	}
 
 	// A command can load its env more than once, and says which project once.
-	if e.project != "" && cmd.Annotations[projectShown] == "" {
+	if e.Project != "" && cmd.Annotations[projectShown] == "" {
 		if cmd.Annotations == nil {
 			cmd.Annotations = map[string]string{}
 		}
 
 		cmd.Annotations[projectShown] = "yes"
 		s := ui.For(cmd.ErrOrStderr())
-		fmt.Fprintln(cmd.ErrOrStderr(), s.Dim("project "+s.Home(e.project)))
+		fmt.Fprintln(cmd.ErrOrStderr(), s.Dim("project "+s.Home(e.Project)))
 	}
 
 	return e, nil
@@ -517,20 +518,20 @@ func quietScopedEnv(cmd *cobra.Command, opts Options) (env, error) {
 		}
 	}
 
-	e.project = findProject(dir, e.config)
+	e.Project = findProject(dir, e.Config)
 
 	return e, nil
 }
 
 // useServices points e at the forges, Sigstore and OSV that opts gives.
 func (e *env) useServices(opts Options) {
-	e.hosts.GitHubAPI, e.hosts.GitHubRaw, e.hosts.GitHubWeb = opts.GitHubAPI, opts.GitHubRaw, opts.GitHubWeb
+	e.Hosts.GitHubAPI, e.Hosts.GitHubRaw, e.Hosts.GitHubWeb = opts.GitHubAPI, opts.GitHubRaw, opts.GitHubWeb
 	if opts.Sigstore != nil {
-		e.sigstore = opts.Sigstore
+		e.Sigstore = opts.Sigstore
 	}
 
 	if opts.OSVAPI != "" {
-		e.osvClient.Base = opts.OSVAPI
+		e.OSVClient.Base = opts.OSVAPI
 	}
 }
 
@@ -554,11 +555,11 @@ func findProject(dir, config string) string {
 // profile returns the profile of the list in use. A project profile is named
 // after a hash of its directory, so moving a project gives it a new profile.
 func (e env) profile() *profile.Profile {
-	if e.project == "" {
+	if e.Project == "" {
 		return e.globalProfile()
 	}
 
-	return profile.OpenProject(e.data, projectProfile(e.project), e.project)
+	return profile.OpenProject(e.data, projectProfile(e.Project), e.Project)
 }
 
 // projectProfile is the name of the profile of the project in dir.
@@ -571,11 +572,11 @@ func projectProfile(dir string) string {
 // stores returns every store that can hold packages. After "oku setup
 // --system", older generations still point into the store in the data directory.
 func (e env) stores() []*store.Store {
-	if e.root == e.data {
-		return []*store.Store{e.store()}
+	if e.Root == e.data {
+		return []*store.Store{e.Store()}
 	}
 
-	return []*store.Store{e.store(), store.New(e.data, e.cache, e.net, e.storeTransport)}
+	return []*store.Store{e.Store(), store.New(e.data, e.Cache, e.Net, e.StoreTransport)}
 }
 
 func (e env) globalProfile() *profile.Profile {

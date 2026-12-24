@@ -44,12 +44,12 @@ func newRemoveCmd(opts Options) *cobra.Command {
 				return err
 			}
 
-			listed, err := list.Read(e.listPath())
+			listed, err := list.Read(e.ListPath())
 			if err != nil {
 				return err
 			}
 
-			locked, err := lock.Read(e.lockPath())
+			locked, err := lock.Read(e.LockPath())
 			if err != nil {
 				return err
 			}
@@ -66,7 +66,7 @@ func newRemoveCmd(opts Options) *cobra.Command {
 					return fmt.Errorf(
 						"%s is not in %s, so it comes from an include\n"+
 							"oku does not edit included lists, so remove it there",
-						name, e.listPath(),
+						name, e.ListPath(),
 					)
 				}
 
@@ -95,7 +95,7 @@ func newRemoveCmd(opts Options) *cobra.Command {
 				)
 			}
 
-			lockData, err := locked.Bytes(e.lockPath())
+			lockData, err := locked.Bytes(e.LockPath())
 			if err != nil {
 				return err
 			}
@@ -115,12 +115,12 @@ func newRemoveCmd(opts Options) *cobra.Command {
 
 			c.commit = func() error {
 				for _, name := range args {
-					if err := list.Delete(e.listPath(), name); err != nil {
+					if err := list.Delete(e.ListPath(), name); err != nil {
 						return err
 					}
 				}
 
-				return locked.Write(e.lockPath())
+				return locked.Write(e.LockPath())
 			}
 
 			if err := e.apply(cmd, opts, c); err != nil || c.dryRun {

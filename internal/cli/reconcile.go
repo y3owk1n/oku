@@ -15,6 +15,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/y3owk1n/oku/internal/install"
 	"github.com/y3owk1n/oku/internal/list"
 	"github.com/y3owk1n/oku/internal/lock"
 	"github.com/y3owk1n/oku/internal/platform"
@@ -72,7 +73,7 @@ func reconcile(
 		return err
 	}
 
-	locked, err := lock.Read(e.lockPath())
+	locked, err := lock.Read(e.LockPath())
 	if err != nil {
 		return err
 	}
@@ -93,7 +94,7 @@ func reconcile(
 		return err
 	}
 
-	e.runtimes = all.runtimes
+	e.Runtimes = all.runtimes
 
 	rebuild, _ := cmd.Flags().GetStringSlice(rebuildFlag)
 	dryRun, _ := cmd.Flags().GetBool(dryRunFlag)
@@ -124,7 +125,7 @@ func reconcile(
 		return err
 	}
 
-	lockData, err := r.next.Bytes(e.lockPath())
+	lockData, err := r.next.Bytes(e.LockPath())
 	if err != nil {
 		return err
 	}
@@ -132,10 +133,10 @@ func reconcile(
 	if frozen {
 		// A missing lock reads as empty, which differs too. git on Windows checks
 		// the lock out with CRLF line endings, which change no pin.
-		onDisk, _ := os.ReadFile(e.lockPath())
+		onDisk, _ := os.ReadFile(e.LockPath())
 		if !bytes.Equal(bytes.ReplaceAll(onDisk, []byte("\r\n"), []byte("\n")), lockData) {
 			return fmt.Errorf(
-				"%s is out of date, and --locked does not change it\n%s", e.lockPath(), lockedHint,
+				"%s is out of date, and --locked does not change it\n%s", e.LockPath(), lockedHint,
 			)
 		}
 	}
@@ -159,7 +160,7 @@ func reconcile(
 		return err
 	}
 
-	reqs := append(hostHere(all.host), jobsHost(jobs)...)
+	reqs := append(install.HostHere(all.host), jobsHost(jobs)...)
 	out := cmd.OutOrStdout()
 
 	// A list with nothing in it, not even a pin for another platform, writes
@@ -170,7 +171,7 @@ func reconcile(
 			return printJSON(cmd, []wouldChange{})
 		}
 
-		fmt.Fprintln(out, r.style.Done("nothing to sync, "+e.listPath()+" lists no packages, files or settings"))
+		fmt.Fprintln(out, r.style.Done("nothing to sync, "+e.ListPath()+" lists no packages, files or settings"))
 
 		return nil
 	}
@@ -186,7 +187,7 @@ func reconcile(
 	}
 
 	for _, j := range narrowed {
-		reportNarrowed(cmd.ErrOrStderr(), j.got, e.listPath())
+		reportNarrowed(cmd.ErrOrStderr(), j.got, e.ListPath())
 	}
 
 	if err := tellMissing(cmd.ErrOrStderr(), opts, reqs); err != nil {
@@ -225,7 +226,7 @@ func (r *syncRun) check() error {
 
 	for _, name := range slices.Concat(r.names, r.rebuild) {
 		if _, ok := wanted[name]; !ok {
-			return fmt.Errorf("%s is not in %s or its includes", name, r.e.listPath())
+			return fmt.Errorf("%s is not in %s or its includes", name, r.e.ListPath())
 		}
 	}
 
@@ -257,7 +258,7 @@ func (r *syncRun) plan() ([]*job, error) {
 
 	var (
 		jobs []*job
-		deps = newDepCache()
+		deps = install.NewDepCache()
 		// unpinned holds the packages that oku.lock does not pin for the host, and
 		// outside those it pins at a version the list leaves out.
 		unpinned, outside []string
@@ -324,45 +325,45 @@ func (r *syncRun) plan() ([]*job, error) {
 
 		// update writes a narrowed when to the user's own list. sync, and update
 		// of an included package, report it.
-		fit := fitReport
+		fit := install.FitReport
 		if fresh && listed.from == "" {
-			fit = fitNarrow
+			fit = install.FitNarrow
 		}
 
 		jobs = append(jobs, &job{
 			name: name, fresh: fresh, locksManifest: locksManifest,
-			req: request{
-				ref:             ref,
-				name:            name,
-				asset:           entry.Asset,
-				bins:            entry.Bins,
-				fromSource:      entry.FromSource,
-				when:            entry.When,
-				fit:             fit,
-				platforms:       platforms,
-				strictPlatforms: strict,
-				lockOnly:        lockOnly,
-				rebuild:         slices.Contains(r.rebuild, name),
-				commit:          commit,
-				previous:        previous,
-				wantManifest:    wantManifest,
-				acceptDigest:    fresh,
-				acceptKey:       flags.acceptKey,
-				acceptWeaker:    flags.acceptWeaker,
-				releaseAge:      age,
-				keepVersion:     !fresh && previous.Ref == ref.String(),
-				service:         entry.Service,
-				system:          entry.System,
-				runAs:           entry.RunAs,
-				signingKey:      entry.SigningKey,
-				signerWorkflow:  entry.SignerWorkflow,
-				verbose:         flags.verbose,
-				approve:         e.approver(cmd, r.opts, flags),
-				checkAge:        e.ageChecker(cmd, r.opts, flags),
-				checkTrust:      e.trustChecker(cmd, r.opts, flags),
-				log:             buildLog(cmd, flags),
-				root:            name,
-				deps:            deps,
+			req: install.Request{
+				Ref:             ref,
+				Name:            name,
+				Asset:           entry.Asset,
+				Bins:            entry.Bins,
+				FromSource:      entry.FromSource,
+				When:            entry.When,
+				Fit:             fit,
+				Platforms:       platforms,
+				StrictPlatforms: strict,
+				LockOnly:        lockOnly,
+				Rebuild:         slices.Contains(r.rebuild, name),
+				Commit:          commit,
+				Previous:        previous,
+				WantManifest:    wantManifest,
+				AcceptDigest:    fresh,
+				AcceptKey:       flags.acceptKey,
+				AcceptWeaker:    flags.acceptWeaker,
+				ReleaseAge:      age,
+				KeepVersion:     !fresh && previous.Ref == ref.String(),
+				Service:         entry.Service,
+				System:          entry.System,
+				RunAs:           entry.RunAs,
+				SigningKey:      entry.SigningKey,
+				SignerWorkflow:  entry.SignerWorkflow,
+				Verbose:         flags.verbose,
+				Approve:         e.approver(cmd, r.opts, flags),
+				CheckAge:        e.ageChecker(cmd, r.opts, flags),
+				CheckTrust:      e.trustChecker(cmd, r.opts, flags),
+				Log:             buildLog(cmd, flags),
+				Root:            name,
+				Deps:            deps,
 			},
 		})
 	}
@@ -373,10 +374,10 @@ func (r *syncRun) plan() ([]*job, error) {
 	case len(unpinned) > 0:
 		return nil, fmt.Errorf(
 			"%s does not pin %s for %s\n%s",
-			e.lockPath(), strings.Join(unpinned, ", "), host, lockedHint,
+			e.LockPath(), strings.Join(unpinned, ", "), host, lockedHint,
 		)
 	case len(outside) > 0:
-		return nil, fmt.Errorf("%s pins %s\n%s", e.lockPath(), strings.Join(outside, ", "), lockedHint)
+		return nil, fmt.Errorf("%s pins %s\n%s", e.LockPath(), strings.Join(outside, ", "), lockedHint)
 	}
 
 	return jobs, nil
@@ -422,7 +423,7 @@ func (r *syncRun) install(jobs []*job) ([]*job, error) {
 
 			// When a package drifted from oku.lock, the others still finish, so
 			// the error names every package to update.
-			j.got, j.err = r.e.install(status.Scope(ctx, j.name), r.opts.InstallOptions, j.req)
+			j.got, j.err = r.e.Install(status.Scope(ctx, j.name), r.opts.Options, j.req)
 			if _, drift := j.drift(); j.err != nil && drift == nil && failed.CompareAndSwap(nil, j) {
 				cancel()
 			}
@@ -492,25 +493,25 @@ func (r *syncRun) collect(jobs []*job) ([]profile.Package, []*job, []error, erro
 		narrowed []*job
 		unfit    []error
 		// A terminal gets one note for all the manifests oku inferred.
-		inferred []installed
+		inferred []install.Result
 		// Packages may share a dep, which gets one warning.
 		replaced []string
 	)
 
 	for _, j := range jobs {
-		name, ref := j.name, j.req.ref
+		name, ref := j.name, j.req.Ref
 		got, err := j.got, j.err
 
 		switch {
 		case err != nil:
 			return nil, nil, nil, r.unchanged(fmt.Errorf("%s: %w", name, err))
-		case got.lock.Name == "" && len(got.unsupported) > 0:
+		case got.Lock.Name == "" && len(got.Unsupported) > 0:
 			// A package that fits no platform and that the lock does not pin yet
 			// has no entry to keep.
-		case got.lock.Name != name:
+		case got.Lock.Name != name:
 			return nil, nil, nil, r.unchanged(fmt.Errorf(
 				"%s lists %s, but the manifest at %s is named %s",
-				e.listPath(), name, ref, got.lock.Name,
+				e.ListPath(), name, ref, got.Lock.Name,
 			))
 		}
 
@@ -525,7 +526,7 @@ func (r *syncRun) collect(jobs []*job) ([]profile.Package, []*job, []error, erro
 			reportInferred(stderr, got, r.flags.verbose)
 		}
 
-		replaced = append(replaced, replacedDownloads(j.req.previous, got.lock)...)
+		replaced = append(replaced, install.ReplacedDownloads(j.req.Previous, got.Lock)...)
 
 		e.reportFirstUse(stderr, got)
 		reportAge(stderr, got)
@@ -533,23 +534,23 @@ func (r *syncRun) collect(jobs []*job) ([]profile.Package, []*job, []error, erro
 		reportNotes(stderr, got)
 		reportCache(stderr, got)
 
-		if got.lock.Name != "" {
-			r.next.Set(got.lock)
+		if got.Lock.Name != "" {
+			r.next.Set(got.Lock)
 		}
 
-		if !got.lockOnly {
-			pkgs = append(pkgs, got.profile)
+		if !got.LockOnly {
+			pkgs = append(pkgs, got.Profile)
 		}
 
 		switch {
-		case len(got.unsupported) > 0 && j.req.fit == fitNarrow:
+		case len(got.Unsupported) > 0 && j.req.Fit == install.FitNarrow:
 			narrowed = append(narrowed, j)
-		case len(got.unsupported) > 0:
+		case len(got.Unsupported) > 0:
 			unfit = append(unfit, e.unfitError(r.all.packages[name], name, got))
 		}
 
-		if j.fresh && j.req.previous.Version != "" && j.req.previous.Version != got.lock.Version {
-			reportGained(stderr, r.all.own, name, j.req.when, got)
+		if j.fresh && j.req.Previous.Version != "" && j.req.Previous.Version != got.Lock.Version {
+			reportGained(stderr, r.all.own, name, j.req.When, got)
 		}
 	}
 
@@ -600,14 +601,14 @@ func (r *syncRun) apply(staged int, lockData []byte, narrowed []*job, adopted *a
 		commit: func() error {
 			for _, j := range narrowed {
 				entry := r.all.own.Packages[j.name]
-				entry.When = j.got.when
+				entry.When = j.got.When
 
-				if err := list.Set(e.listPath(), j.name, entry); err != nil {
+				if err := list.Set(e.ListPath(), j.name, entry); err != nil {
 					return err
 				}
 			}
 
-			if err := r.next.Write(e.lockPath()); err != nil {
+			if err := r.next.Write(e.LockPath()); err != nil {
 				return err
 			}
 
