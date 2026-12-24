@@ -257,7 +257,9 @@ the value a setting had before oku first wrote it (D62).
 
 ```
 cmd/oku/            main
-internal/cli/       cobra commands, thin
+internal/cli/       cobra commands, what they ask and what they print
+internal/install/   fetches a manifest, picks a release, checks it and
+                    installs it with its deps
 internal/ref/       parse and fetch refs
 internal/forge/     one interface over the hosts that serve repos and releases
 internal/manifest/  TOML types, validation, templating
