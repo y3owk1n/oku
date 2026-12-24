@@ -894,6 +894,14 @@ func jsonPathErrors(paths []string, key string) []error {
 	return errs
 }
 
+var leadingVRe = regexp.MustCompile(`(^|[\s,^~<>=])v(\d)`)
+
+// WantedVersion removes the v of a tag from want, a version or a range that a user
+// wrote. Users copy v1.4.0 from a release page, and oku lists it as 1.4.0.
+func WantedVersion(want string) string {
+	return leadingVRe.ReplaceAllString(want, "$1$2")
+}
+
 // CheckVersion fails for a version that cannot be part of a file name. The
 // version is part of the package's directory name in the store and goes into
 // the comments of manifests oku writes, so it may hold no path separator, no

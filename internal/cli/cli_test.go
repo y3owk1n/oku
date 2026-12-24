@@ -3109,6 +3109,16 @@ func TestB113AddAtAVersionInfersFromThatVersionsRelease(t *testing.T) {
 	if got := m.toolOutput(t); got != "1.3.0" {
 		t.Fatalf("add @1.3 installed %q, want the file of the 1.3.0 release", got)
 	}
+
+	// The version may be the tag itself (B608).
+	out, err = m.run(t, "", "add", "github:owner/tool@v1.3.0")
+	if err != nil {
+		t.Fatalf("add @v1.3.0: %v\n%s", err, out)
+	}
+
+	if got := m.toolOutput(t); got != "1.3.0" {
+		t.Fatalf("add @v1.3.0 installed %q, want the file of the 1.3.0 release", got)
+	}
 }
 
 func TestB122ABinTableWritesAProgramThatRunsADepWithArguments(t *testing.T) {
