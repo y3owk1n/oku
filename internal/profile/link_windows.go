@@ -63,7 +63,7 @@ func linkEntry(target, dest string, pkg Package) error {
 	}
 
 	if !wrapper && !strings.EqualFold(filepath.Ext(target), ".exe") {
-		return hardLinkOrCopy(target, dest)
+		return linkReal(target, dest)
 	}
 
 	// A program of the package has a spec beside it in the store, which names the
@@ -177,6 +177,34 @@ func shimSource(dir string) (string, error) {
 	}
 
 	return source, os.Rename(source+".tmp", source)
+}
+
+// linkReal links dest to the file or the folder that target names. The store
+// holds a relative symlink when the user may create one. A hard link to that
+// symlink would point nowhere from the profile.
+func linkReal(target, dest string) error {
+	info, err := os.Lstat(target)
+	if err != nil {
+		return err
+	}
+
+	if info.Mode()&os.ModeSymlink == 0 {
+		return hardLinkOrCopy(target, dest)
+	}
+
+	if target, err = filepath.EvalSymlinks(target); err != nil {
+		return err
+	}
+
+	if info, err = os.Stat(target); err != nil {
+		return err
+	}
+
+	if info.IsDir() {
+		return linkDir(target, dest)
+	}
+
+	return hardLinkOrCopy(target, dest)
 }
 
 // hardLinkOrCopy copies when source and dest are on different volumes.

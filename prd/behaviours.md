@@ -1598,6 +1598,8 @@ order step in `prd/product.md`.
 - B599 [9] On Windows a build step runs a dep's program from its real file in
   the dep's download. A program that runs or reads the files beside it, such as
   the `gcc.exe` of llvm-mingw, then finds them.
+- B630 [9] On Windows a file or a folder of a package opens in the profile,
+  also when the user may create symlinks and the store holds one for it.
 - B429 [9] Outside Windows, and for oku itself under its own name, a `.shim`
   file beside the binary runs nothing.
 - B432 [9] On Windows `oku run` counts the programs of a package without the

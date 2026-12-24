@@ -78,3 +78,33 @@ Register-ArgumentCompleter -Native -CommandName 'tool', 'tl' -ScriptBlock { __to
 		t.Fatalf("want the file to run at the Tab:\n%s\ngot %v\n%s", want, err, out)
 	}
 }
+
+// On Windows the store holds tool.exe and tool.shim for a program. For a program
+// that starts through another one it holds only the .shim.
+func TestB627TheHookNamesTheProgramsOfWindows(t *testing.T) {
+	m := newMachine(t)
+
+	ref := m.manifest(t, "tool", map[string]string{
+		"tool.exe": script, "tool.shim": "path = x", "wrapped.shim": "path = x", "_all.ps1": "",
+	}, `bin = ["tool.exe", "tool.shim", "wrapped.shim"]
+completions = { pwsh = "_all.ps1" }`)
+	if out, err := m.run(t, "", "add", ref); err != nil {
+		t.Fatalf("add: %v\n%s", err, out)
+	}
+
+	out, err := m.run(t, "", "hook", "pwsh")
+	must(t, err)
+
+	var got []string
+
+	for line := range strings.Lines(out) {
+		if rest, ok := strings.CutPrefix(line, "_oku_register '"); ok {
+			name, _, _ := strings.Cut(rest, "'")
+			got = append(got, name)
+		}
+	}
+
+	if strings.Join(got, " ") != "all tool wrapped" {
+		t.Fatalf("the hook should complete all, tool and wrapped, got %q", got)
+	}
+}
