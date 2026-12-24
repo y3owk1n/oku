@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -580,16 +581,19 @@ func (m *Manifest) Select(p platform.Platform) (Artifact, bool, error) {
 			return Artifact{}, false, fmt.Errorf("artifact sigstore_bundle: %w", err)
 		}
 
-		for key, field := range map[string]*string{
-			"sha256_url_bundle":      &a.SHA256URLBundle,
-			"sigstore_signature":     &a.SigstoreSignature,
-			"sigstore_certificate":   &a.SigstoreCertificate,
-			"sha256_url_signature":   &a.SHA256URLSignature,
-			"sha256_url_certificate": &a.SHA256URLCertificate,
-			"provenance":             &a.Provenance,
+		for _, field := range []struct {
+			key  string
+			text *string
+		}{
+			{"sha256_url_bundle", &a.SHA256URLBundle},
+			{"sigstore_signature", &a.SigstoreSignature},
+			{"sigstore_certificate", &a.SigstoreCertificate},
+			{"sha256_url_signature", &a.SHA256URLSignature},
+			{"sha256_url_certificate", &a.SHA256URLCertificate},
+			{"provenance", &a.Provenance},
 		} {
-			if *field, err = Expand(*field, vars); err != nil {
-				return Artifact{}, false, fmt.Errorf("artifact %s: %w", key, err)
+			if *field.text, err = Expand(*field.text, vars); err != nil {
+				return Artifact{}, false, fmt.Errorf("artifact %s: %w", field.key, err)
 			}
 		}
 
@@ -656,7 +660,8 @@ func splitApp(raw []any) ([]AppEntry, error) {
 		case string:
 			e.Path = v
 		case map[string]any:
-			for key, field := range v {
+			for _, key := range slices.Sorted(maps.Keys(v)) {
+				field := v[key]
 				_, ok := field.(string)
 
 				switch {
@@ -717,7 +722,7 @@ func splitBin(raw []any) ([]string, []Wrapper, error) {
 				w.Args = append(w.Args, text)
 			}
 
-			for key := range v {
+			for _, key := range slices.Sorted(maps.Keys(v)) {
 				if key != "name" && key != "run" && key != "args" && key != "path" {
 					return nil, nil, fmt.Errorf(
 						"bin[%d]: unknown key %q, use name, run and args, or name and path",

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -289,7 +290,8 @@ func checkVersions(pkgs []Package) error {
 			return fmt.Errorf("%s: %w", p.Name, err)
 		}
 
-		for key, at := range p.Platforms {
+		for _, key := range slices.Sorted(maps.Keys(p.Platforms)) {
+			at := p.Platforms[key]
 			if err := manifest.CheckVersion(at.Version); err != nil {
 				return fmt.Errorf("%s on %s: %w", p.Name, key, err)
 			}

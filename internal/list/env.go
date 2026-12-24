@@ -54,7 +54,8 @@ func toEnv(raw map[string]any) (map[string]EnvValue, []EnvFile, error) {
 
 	var files []EnvFile
 
-	for name, value := range raw {
+	for _, name := range slices.Sorted(maps.Keys(raw)) {
+		value := raw[name]
 		if tables, ok := value.([]any); ok && name == "file" {
 			for i, table := range tables {
 				f, err := toEnvFile(table)
@@ -107,7 +108,8 @@ func toEnvFile(value any) (EnvFile, error) {
 
 	var f EnvFile
 
-	for key, field := range table {
+	for _, key := range slices.Sorted(maps.Keys(table)) {
+		field := table[key]
 		switch key {
 		case "path":
 			f.Path, _ = field.(string)
@@ -186,7 +188,8 @@ func toEnvValue(value any) (EnvValue, error) {
 	case map[string]any:
 		var out EnvValue
 
-		for key, field := range v {
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			field := v[key]
 			switch key {
 			case "prepend":
 				entries, ok := field.([]any)
