@@ -1545,9 +1545,9 @@ func (e env) lockOthers(
 			continue
 		}
 
-		// A relabelled entry has the same manifest, version and file, so its new
-		// label weakens nothing.
-		if err := req.checkVerified(p, entry.Verified); err != nil && !relabel {
+		// A new label of the same file weakens nothing.
+		sameFile := relabel && entry.URL == at.URL && entry.SHA256 == at.SHA256
+		if err := req.checkVerified(p, entry.Verified); err != nil && !sameFile {
 			return nil, err
 		}
 

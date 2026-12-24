@@ -493,6 +493,8 @@ func (r *syncRun) collect(jobs []*job) ([]profile.Package, []*job, []error, erro
 		unfit    []error
 		// A terminal gets one note for all the manifests oku inferred.
 		inferred []installed
+		// Packages may share a dep, which gets one warning.
+		replaced []string
 	)
 
 	for _, j := range jobs {
@@ -523,6 +525,8 @@ func (r *syncRun) collect(jobs []*job) ([]profile.Package, []*job, []error, erro
 			reportInferred(stderr, got, r.flags.verbose)
 		}
 
+		replaced = append(replaced, replacedDownloads(j.req.previous, got.lock)...)
+
 		e.reportFirstUse(stderr, got)
 		reportAge(stderr, got)
 		reportUnsandboxed(stderr, got)
@@ -550,6 +554,15 @@ func (r *syncRun) collect(jobs []*job) ([]profile.Package, []*job, []error, erro
 	}
 
 	reportInferredTogether(stderr, inferred)
+
+	advice := "if its developer did not announce that, `oku rollback` brings the old checksum back"
+	if r.dryRun {
+		advice = "if its developer did not announce that, do not take this update"
+	}
+
+	for _, note := range slices.Compact(slices.Sorted(slices.Values(replaced))) {
+		warn(stderr, "%s\n%s", note, advice)
+	}
 
 	// A dry run says "would remove" further down, so it needs no row here.
 	if !r.dryRun {

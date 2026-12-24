@@ -3,6 +3,8 @@ package cli
 import (
 	"cmp"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/y3owk1n/oku/internal/lock"
@@ -189,6 +191,41 @@ func (req request) lockedCheck(p platform.Platform) string {
 	}
 
 	return was
+}
+
+// replacedDownloads compares the digests of was and now for the same version and
+// URL. It returns a note for the package, and one for each dep, that names the
+// platforms where the digest changed.
+func replacedDownloads(was, now lock.Package) []string {
+	var (
+		notes     []string
+		platforms []string
+	)
+
+	for _, key := range slices.Sorted(maps.Keys(now.Platforms)) {
+		before, after := was.Platforms[key], now.Platforms[key]
+		if before.SHA256 != "" && after.SHA256 != "" && before.SHA256 != after.SHA256 &&
+			before.URL == after.URL && was.VersionOn(key) == now.VersionOn(key) {
+			platforms = append(platforms, key)
+		}
+	}
+
+	if len(platforms) > 0 {
+		notes = append(notes, fmt.Sprintf(
+			"%s %s: upstream replaced the download for %s after oku.lock pinned it, and kept the version",
+			now.Name, now.VersionOn(platforms[0]), strings.Join(platforms, ", "),
+		))
+	}
+
+	for _, dep := range now.Deps {
+		for _, old := range was.Deps {
+			if old.Ref == dep.Ref {
+				notes = append(notes, replacedDownloads(old, dep)...)
+			}
+		}
+	}
+
+	return notes
 }
 
 // signedAfter returns the time of the minisign signature that oku.lock holds
