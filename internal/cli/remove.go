@@ -102,6 +102,7 @@ func newRemoveCmd(opts Options) *cobra.Command {
 
 			// Nothing to take out of the profile, so the active generation stays.
 			c := changeOf(cmd, e.profile().Current())
+			c.lock = lockData
 
 			if len(installed) > 0 {
 				staged, err := e.profile().Remove(installed, lockData)

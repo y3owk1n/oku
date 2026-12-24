@@ -195,6 +195,23 @@ func (d delta) text(arrow string) string {
 	return strings.Join(parts, ", ")
 }
 
+// would is the line a dry run prints for a change of oku.lock.
+func (d delta) would() string {
+	name := d.Name
+	if d.Kind != "package" {
+		name = "the " + d.Kind + " " + name
+	}
+
+	switch d.Change {
+	case wasAdded:
+		return strings.TrimSpace("would add "+name+" "+d.After) + " to oku.lock"
+	case wasRemoved:
+		return "would remove " + name + " from oku.lock"
+	default:
+		return "would change " + name + " in oku.lock, " + d.text("->")
+	}
+}
+
 // writeDeltas prints deltas as a table, with a mark for each change.
 func writeDeltas(w io.Writer, deltas []delta) error {
 	if len(deltas) == 0 {

@@ -36,7 +36,7 @@ per command. These are `add`, `remove`, `list`, `sync`, `update`, `outdated`,
 |---|---|
 | `0` | The command succeeded. |
 | `1` | The command failed. oku prints `oku: <reason>` on stderr, and the lines after it say what to do when there is something to do. |
-| `2` | With `--exit-code`, there is something to do: `outdated` found a version `oku update` would take, a `sync --dry-run` or `update --dry-run` would change something, or `self update --check` found a newer release. The output is the same as without the flag. A failure still exits with `1`. |
+| `2` | With `--exit-code`, there is something to do: `outdated` found a version `oku update` would take, a `sync --dry-run` or `update --dry-run` would change something, on the machine or in `oku.lock`, or `self update --check` found a newer release. The output is the same as without the flag. A failure still exits with `1`. |
 | the command's code | `oku exec`, `oku run` and `oku shell -- <command>` exit with the code of the program they ran, and add no message. |
 
 `oku doctor`, `oku verify` and `oku manifest lint` exit with `1` when they
@@ -697,7 +697,18 @@ dry run: nothing was changed
   trusted.
 - When an earlier change did not finish, it stops and says to run `oku sync`
   first.
-- With nothing to change it prints `dry run: already in sync`.
+- A package, a dep or an included list that would change only in `oku.lock`
+  gets a line too, such as a new version for another platform. The line says
+  what [`oku diff`](#oku-diff) says about that change:
+
+  ```
+  $ oku update --dry-run
+  ~ would change fd in oku.lock, 10.3.0 -> 10.5.0, on linux-amd64-glibc
+  ~ would change jq in oku.lock, 1.8.1, repinned, new checksum on linux-amd64-glibc
+  dry run: nothing was changed
+  ```
+- With nothing to change, on the machine or in `oku.lock`, it prints
+  `dry run: already in sync`.
 - A file with secrets that oku writes again reads as one line, such as
   `would change the secret /home/you/.config/gh/hosts.yml`.
 
@@ -929,8 +940,8 @@ Each row has a mark, a kind, a name and the change. The marks are those of
 
 | Kind | Rows |
 |---|---|
-| `package` | A package that came or went, or changed version. A rebuild of the same version reads `rebuilt`. A changed ref shows the old and the new one. In a lock, when the version moved on some platforms and not others, each of those platforms gets a row, such as `1.0.0 -> 1.1.0, on linux-amd64-glibc`. A new manifest, download or tag at the same version reads `repinned`. |
-| `dep` | A dep of a package in a lock, by the package's name and the dep's ref. A dep pinned at several versions lists each. |
+| `package` | A package that came or went, or changed version. A rebuild of the same version reads `rebuilt`. A changed ref shows the old and the new one. In a lock, when the version moved on some platforms and not others, each of those platforms gets a row, such as `1.0.0 -> 1.1.0, on linux-amd64-glibc`. A new manifest, download or tag at the same version reads `repinned`, with the platforms whose checksum changed, such as `repinned, new checksum on linux-amd64-glibc`. |
+| `dep` | A dep of a package in a lock, or a dep of such a dep, by the package's name and the dep's ref. It gets one row for each package. A dep pinned at several versions lists each. A dep with a new checksum at the same version reads `repinned`, as a package does. |
 | `file` | A file that came or went, a link with another target, or a file with other `content` or another `mode`. |
 | `setting` | A setting that came or went, or its value before and after. |
 | `list` | An included list in a lock that came or went, or the commit it moved from and to. A list at a URL, which has no commit, reads `content`. |
@@ -1840,7 +1851,7 @@ flags they change the machine.
 | `oku service status <name>` | One such object. `start`, `stop` and `restart` print it too. |
 | `oku verify` | A list of `name`, `version`, `path`, `status` and `changes`. |
 | `oku add --dry-run` | A list with one object per ref, with fields such as `ref`, `name`, `version`, `inferred`, `asset`, `install`, `platform`, `commands`, `needs`, `deps` and `build_deps`. |
-| `oku sync --dry-run`, `oku update --dry-run`, `oku remove --dry-run`, `oku rollback --dry-run` | A list of the changes, each with `would` (`install`, `remove`, `change` or `write`) and `package`, `from` and `to` for a package, or `kind` and `target` for a file, setting, app, font or service. With `--diff`, a file has `diff`, its lines as `--diff` prints them. An empty list means nothing would change. |
+| `oku sync --dry-run`, `oku update --dry-run`, `oku remove --dry-run`, `oku rollback --dry-run` | A list of the changes, each with `would` (`install`, `remove`, `change` or `write`) and `package`, `from` and `to` for a package, or `kind` and `target` for a file, setting, app, font or service. A change of `oku.lock` alone has the `kind` `lock`, and `lock` holds its row as `oku diff --json` prints it. With `--diff`, a file has `diff`, its lines as `--diff` prints them. An empty list means nothing would change. |
 | `oku self update --check` | `running`, `newest` and `available`. |
 | `oku gc --dry-run` | `projects`, `generations` with each `profile` and `number`, `store_paths` and `temporary` with each `path` and `bytes`, and `downloads` and `answers` with their `files` and `bytes`, which `--cache` fills. Then `shared`, the number of store paths whose identical files gc would share, and `bytes`, all it would free. |
 | `oku env` | Every variable the directory sets, with `null` for one it unsets. |

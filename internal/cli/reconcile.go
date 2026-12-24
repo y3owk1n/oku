@@ -180,7 +180,7 @@ func reconcile(
 		return err
 	}
 
-	changes, err := r.apply(staged, narrowed, adopted)
+	changes, err := r.apply(staged, lockData, narrowed, adopted)
 	if err != nil {
 		return err
 	}
@@ -589,14 +589,14 @@ func (r *syncRun) collect(jobs []*job) ([]profile.Package, []*job, []error, erro
 // apply makes the machine match the staged generation, or the active one when
 // nothing was staged. Its commit writes the narrowed whens to oku.toml and
 // r.next to oku.lock. It reports whether a dry run found anything to change.
-func (r *syncRun) apply(staged int, narrowed []*job, adopted *adoption) (bool, error) {
+func (r *syncRun) apply(staged int, lockData []byte, narrowed []*job, adopted *adoption) (bool, error) {
 	e := r.e
 	system, _ := r.cmd.Flags().GetBool(systemFlag)
 
 	var changes bool
 
 	c := change{
-		to: staged, staged: true, system: system, yes: r.flags.yes, dryRun: r.dryRun, changes: &changes,
+		to: staged, staged: true, system: system, yes: r.flags.yes, dryRun: r.dryRun, changes: &changes, lock: lockData,
 		commit: func() error {
 			for _, j := range narrowed {
 				entry := r.all.own.Packages[j.name]

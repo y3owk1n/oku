@@ -398,8 +398,10 @@ order step in `prd/product.md`.
   number that generation with the active one. One lock compares with the
   list's `oku.lock`, and a directory means the `oku.lock` in it. In a lock, a
   version that moved on some platforms and not others gets a row for each of
-  them. A dep gets its own row, and new pins at the same version read
-  `repinned`.
+  them. A dep gets one row for each package that needs it, also when it is
+  the dep of another dep. New pins at the same version read `repinned`, with
+  each platform whose checksum changed, such as `repinned, new checksum on
+  linux-amd64-glibc`.
   `--markdown` prints a table and `--json` the rows. A generation and a lock
   together, a missing generation and a missing file each fail.
 - B270 [2] `when` in a list is one table or an array of tables, and matches a
@@ -1795,7 +1797,7 @@ order step in `prd/product.md`.
   below the latest.
 - B565 [11] `--exit-code` makes `oku outdated` exit with 2 when `oku update`
   would take a newer version. `sync --dry-run` and `update --dry-run` exit
-  with 2 when something would change, and `self update --check` when a newer
+  with 2 when something would change, `oku.lock` included, and `self update --check` when a newer
   release exists. A failure still exits with 1, and without the flag each
   exits with 0. On `sync`, `update` and `self update`, `--exit-code` needs
   `--dry-run` or `--check`.
@@ -1840,6 +1842,11 @@ order step in `prd/product.md`.
   run, print what would change, and change nothing: no generation, no lock, no
   file, no service, no setting. They fail where the real run would fail.
   In a pipe they print only the `would` lines, and no row of a real change.
+- B605 [12] A dry run of `sync`, `update`, `remove` or `rollback` prints what
+  would change in `oku.lock` for each package, dep and included list that no
+  other line names. It says `already in sync` only when `oku.lock` stays the
+  same too. With `--json`, such a change has the
+  `kind` `lock` and its `oku diff` row in `lock`.
 - B578 [12] `--diff` with `--dry-run` on `sync`, `update`, `remove` and
   `rollback` prints, under each file oku would write, the lines that change
   with two lines of context, and `--json` gives each such file a `diff`. A
