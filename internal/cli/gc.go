@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -164,6 +165,21 @@ type ages struct {
 	answers   time.Duration
 }
 
+// gcRun is one run of oku gc.
+type gcRun struct {
+	e      env
+	ctx    context.Context
+	out    io.Writer
+	dryRun bool
+	// verb is the first word of each removal line. gone formats that line, and
+	// done formats a closing line.
+	verb       string
+	gone, done func(string) string
+	report     gcReport
+	// saved counts the bytes that sharing files freed.
+	saved int64
+}
+
 func runGC(cmd *cobra.Command, r profile.Retention, retain ages, dryRun, cache bool) error {
 	e, err := loadEnv()
 	if err != nil {
@@ -197,63 +213,15 @@ func runGC(cmd *cobra.Command, r profile.Retention, retain ages, dryRun, cache b
 		return err
 	}
 
-	out := cmd.OutOrStdout()
-	s := ui.For(out)
-	verb := "removed"
+	g := newGCRun(cmd, e, dryRun)
 
-	// --json prints the report at the end in place of a line per item.
-	report := gcReport{
-		Projects: []string{}, Generations: []gcGeneration{}, StorePaths: []gcPath{}, Temporary: []gcPath{},
-	}
-	if wantJSON(cmd) {
-		out = io.Discard
-	}
-
-	// A removal gets a minus and the closing line a check. A dry run changes
-	// nothing, so each of its lines gets a tilde.
-	gone, done := s.Gone, s.Done
-	if dryRun {
-		verb, gone, done = "would remove", s.Would, s.Would
-	}
-
-	// A project that is gone takes its profile with it, and gc then frees the
-	// store paths that only it used.
-	goneProjects, err := e.removeGoneProjects(out, profiles, verb, gone, dryRun)
-	if err != nil {
+	if profiles, err = g.projects(profiles); err != nil {
 		return err
 	}
 
-	profiles = slices.DeleteFunc(profiles, func(prof *profile.Profile) bool {
-		return slices.ContainsFunc(goneProjects, func(s projectState) bool { return s.prof == prof })
-	})
-
-	pruned := map[*profile.Profile][]int{}
-
-	if !dryRun {
-		for _, prof := range profiles {
-			if err := prof.DropUnfinished(); err != nil {
-				return err
-			}
-		}
-	}
-
-	if r.Keep > 0 || !r.Since.IsZero() {
-		for _, prof := range profiles {
-			if pruned[prof], err = prof.Prune(r, dryRun); err != nil {
-				return err
-			}
-
-			if len(pruned[prof]) > 0 && rule != "" {
-				fmt.Fprintln(out, rule)
-
-				rule = ""
-			}
-
-			for _, n := range pruned[prof] {
-				report.Generations = append(report.Generations, gcGeneration{Profile: prof.Name(), Number: n})
-				fmt.Fprintln(out, gone(fmt.Sprintf("%s generation %d", verb, n)))
-			}
-		}
+	pruned, err := g.generations(profiles, r, rule)
+	if err != nil {
+		return err
 	}
 
 	// A dry run deleted nothing, so skip the generations it would have pruned.
@@ -267,12 +235,123 @@ func runGC(cmd *cobra.Command, r profile.Retention, retain ages, dryRun, cache b
 		used[path] = true
 	}
 
-	unused := map[string]int64{}
+	if err := g.storePaths(used); err != nil {
+		return err
+	}
 
-	var freed int64
+	if err := g.share(); err != nil {
+		return err
+	}
 
-	for _, st := range e.stores() {
-		done := status.Start(cmd.Context(), "scanning the store for unused packages")
+	if err := g.leftovers(); err != nil {
+		return err
+	}
+
+	if cache {
+		if err := g.cacheFiles(used, retain); err != nil {
+			return err
+		}
+	}
+
+	if wantJSON(cmd) {
+		return printJSON(cmd, g.report)
+	}
+
+	fmt.Fprintln(g.out, g.done(g.summary(cache)))
+
+	return nil
+}
+
+func newGCRun(cmd *cobra.Command, e env, dryRun bool) *gcRun {
+	out := cmd.OutOrStdout()
+	s := ui.For(out)
+
+	// A removal gets a minus and the closing line a check. A dry run changes
+	// nothing, so each of its lines gets a tilde.
+	g := &gcRun{
+		e: e, ctx: cmd.Context(), out: out, dryRun: dryRun, verb: "removed", gone: s.Gone, done: s.Done,
+		report: gcReport{
+			Projects: []string{}, Generations: []gcGeneration{}, StorePaths: []gcPath{}, Temporary: []gcPath{},
+		},
+	}
+	if dryRun {
+		g.verb, g.gone, g.done = "would remove", s.Would, s.Would
+	}
+
+	// --json prints the report at the end in place of a line per item.
+	if wantJSON(cmd) {
+		g.out = io.Discard
+	}
+
+	return g
+}
+
+// projects removes the profile of each project whose folder is gone. gc then frees
+// the store paths that only that project used. It returns the other profiles.
+func (g *gcRun) projects(profiles []*profile.Profile) ([]*profile.Profile, error) {
+	projects, err := g.e.removeGoneProjects(g.out, profiles, g.verb, g.gone, g.dryRun)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, project := range projects {
+		g.report.Projects = append(g.report.Projects, project.dir)
+	}
+
+	return slices.DeleteFunc(profiles, func(prof *profile.Profile) bool {
+		return slices.ContainsFunc(projects, func(s projectState) bool { return s.prof == prof })
+	}), nil
+}
+
+// generations deletes the generations that r does not keep, and those that a
+// killed oku left half done. rule is the line that says r comes from config.toml,
+// or empty.
+func (g *gcRun) generations(
+	profiles []*profile.Profile,
+	r profile.Retention,
+	rule string,
+) (map[*profile.Profile][]int, error) {
+	pruned := map[*profile.Profile][]int{}
+
+	if !g.dryRun {
+		for _, prof := range profiles {
+			if err := prof.DropUnfinished(); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	if r.Keep == 0 && r.Since.IsZero() {
+		return pruned, nil
+	}
+
+	for _, prof := range profiles {
+		numbers, err := prof.Prune(r, g.dryRun)
+		if err != nil {
+			return nil, err
+		}
+
+		if len(numbers) > 0 && rule != "" {
+			fmt.Fprintln(g.out, rule)
+
+			rule = ""
+		}
+
+		for _, n := range numbers {
+			g.report.Generations = append(g.report.Generations, gcGeneration{Profile: prof.Name(), Number: n})
+			fmt.Fprintln(g.out, g.gone(fmt.Sprintf("%s generation %d", g.verb, n)))
+		}
+
+		pruned[prof] = numbers
+	}
+
+	return pruned, nil
+}
+
+// storePaths deletes the store paths that are not in used.
+func (g *gcRun) storePaths(used map[string]bool) error {
+	for _, st := range g.e.stores() {
+		done := status.Start(g.ctx, "scanning the store for unused packages")
 		found, err := st.Unreferenced(used)
 
 		done()
@@ -282,34 +361,32 @@ func runGC(cmd *cobra.Command, r profile.Retention, retain ages, dryRun, cache b
 		}
 
 		for _, path := range slices.Sorted(maps.Keys(found)) {
-			if !dryRun {
+			if !g.dryRun {
 				if err := st.Remove(path); err != nil {
 					return fmt.Errorf("delete %s: %w", path, err)
 				}
 			}
 
-			unused[path] = found[path]
-			freed += found[path]
-			report.StorePaths = append(report.StorePaths, gcPath{Path: path, Bytes: found[path]})
-			fmt.Fprintln(out, gone(fmt.Sprintf(
-				"%s %s (%s)", verb, filepath.Base(path), status.Size(found[path]),
+			g.report.Bytes += found[path]
+			g.report.StorePaths = append(g.report.StorePaths, gcPath{Path: path, Bytes: found[path]})
+			fmt.Fprintln(g.out, g.gone(fmt.Sprintf(
+				"%s %s (%s)", g.verb, filepath.Base(path), status.Size(found[path]),
 			)))
 		}
 
-		if !dryRun {
+		if !g.dryRun {
 			if err := st.DropLinks(); err != nil {
 				return err
 			}
 		}
 	}
 
-	// gc shares the identical files of store paths from before oku shared files.
-	var (
-		sharedPaths int
-		saved       int64
-	)
+	return nil
+}
 
-	for _, st := range e.stores() {
+// share shares the identical files of store paths from before oku shared files.
+func (g *gcRun) share() error {
+	for _, st := range g.e.stores() {
 		paths, err := st.Unshared()
 		if err != nil {
 			return err
@@ -317,24 +394,22 @@ func runGC(cmd *cobra.Command, r profile.Retention, retain ages, dryRun, cache b
 
 		// A dry run deleted nothing, so skip the store paths it would have deleted.
 		paths = slices.DeleteFunc(paths, func(path string) bool {
-			_, gone := unused[path]
-
-			return gone
+			return slices.ContainsFunc(g.report.StorePaths, func(p gcPath) bool { return p.Path == path })
 		})
 
-		sharedPaths += len(paths)
+		g.report.Shared += len(paths)
 
-		if dryRun || len(paths) == 0 {
+		if g.dryRun || len(paths) == 0 {
 			continue
 		}
 
 		done := status.Start(
-			cmd.Context(), "sharing the identical files of %s", count(len(paths), "store path"),
+			g.ctx, "sharing the identical files of %s", count(len(paths), "store path"),
 		)
 
 		for _, path := range paths {
 			n, err := st.Share(path)
-			saved += n
+			g.saved += n
 
 			if err != nil {
 				done()
@@ -346,127 +421,112 @@ func runGC(cmd *cobra.Command, r profile.Retention, retain ages, dryRun, cache b
 		done()
 	}
 
+	shared := count(g.report.Shared, "store path")
+
 	switch {
-	case dryRun && sharedPaths > 0:
-		fmt.Fprintln(out, done("would share the identical files of "+count(sharedPaths, "store path")))
-	case saved > 0:
-		freed += saved
-		fmt.Fprintln(out, done(fmt.Sprintf(
-			"shared the identical files of %s (%s)", count(sharedPaths, "store path"), status.Size(saved),
+	case g.dryRun && g.report.Shared > 0:
+		fmt.Fprintln(g.out, g.done("would share the identical files of "+shared))
+	case g.saved > 0:
+		g.report.Bytes += g.saved
+		fmt.Fprintln(g.out, g.done(fmt.Sprintf(
+			"shared the identical files of %s (%s)", shared, status.Size(g.saved),
 		)))
 	}
 
-	// gc holds the lock of the busy package, so an oku process that changes the
-	// machine does not use these.
-	leftovers, err := tempdir.Stale()
+	return nil
+}
+
+// leftovers deletes the files that ended oku processes left in the temporary
+// directory. gc holds the lock of the busy package, so an oku process that
+// changes the machine does not use these.
+func (g *gcRun) leftovers() error {
+	paths, err := tempdir.Stale()
 	if err != nil {
 		return err
 	}
 
-	for _, path := range leftovers {
+	for _, path := range paths {
 		size := tempdir.Size(path)
 
-		if !dryRun {
+		if !g.dryRun {
 			if err := tempdir.Remove(path); err != nil {
 				return fmt.Errorf("delete %s: %w", path, err)
 			}
 		}
 
-		freed += size
-		report.Temporary = append(report.Temporary, gcPath{Path: path, Bytes: size})
-		fmt.Fprintln(out, gone(fmt.Sprintf(
-			"%s %s, left by an oku process that ended (%s)", verb, path, status.Size(size),
+		g.report.Bytes += size
+		g.report.Temporary = append(g.report.Temporary, gcPath{Path: path, Bytes: size})
+		fmt.Fprintln(g.out, g.gone(fmt.Sprintf(
+			"%s %s, left by an oku process that ended (%s)", g.verb, path, status.Size(size),
 		)))
 	}
 
-	var downloads, answers map[string]int64
+	return nil
+}
 
-	if cache {
-		if downloads, err = e.staleDownloads(used, retain.downloads); err != nil {
-			return err
-		}
+// cacheFiles deletes the downloads and the API answers that are older than retain
+// says, and the downloads that no store path in used was made from.
+func (g *gcRun) cacheFiles(used map[string]bool, retain ages) error {
+	downloads, err := g.e.staleDownloads(used, retain.downloads)
+	if err != nil {
+		return err
+	}
 
-		answers, err = forge.StaleAnswers(filepath.Join(e.cache, "api"), time.Now(), retain.answers)
-		if err != nil {
-			return err
-		}
+	answers, err := forge.StaleAnswers(filepath.Join(g.e.cache, "api"), time.Now(), retain.answers)
+	if err != nil {
+		return err
+	}
 
-		// A cache holds hundreds of files, named after their digests, so one line
-		// counts each kind.
-		for _, part := range []struct {
-			files  map[string]int64
-			what   string
-			noun   string
-			report *gcFiles
-		}{
-			{downloads, "download cache", "file", &report.Downloads},
-			{answers, "API cache", "answer", &report.Answers},
-		} {
-			var size int64
+	// A cache holds hundreds of files, named after their digests, so one line
+	// counts each kind.
+	for _, part := range []struct {
+		files  map[string]int64
+		what   string
+		noun   string
+		report *gcFiles
+	}{
+		{downloads, "download cache", "file", &g.report.Downloads},
+		{answers, "API cache", "answer", &g.report.Answers},
+	} {
+		var size int64
 
-			for path, n := range part.files {
-				if !dryRun {
-					if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-						return fmt.Errorf("delete %s: %w", path, err)
-					}
+		for path, n := range part.files {
+			if !g.dryRun {
+				if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+					return fmt.Errorf("delete %s: %w", path, err)
 				}
-
-				size += n
 			}
 
-			*part.report = gcFiles{Files: len(part.files), Bytes: size}
+			size += n
+		}
 
-			if len(part.files) > 0 {
-				freed += size
-				fmt.Fprintln(out, gone(fmt.Sprintf(
-					"%s %s from the %s (%s)",
-					verb, count(len(part.files), part.noun), part.what, status.Size(size),
-				)))
-			}
+		*part.report = gcFiles{Files: len(part.files), Bytes: size}
+
+		if len(part.files) > 0 {
+			g.report.Bytes += size
+			fmt.Fprintln(g.out, g.gone(fmt.Sprintf(
+				"%s %s from the %s (%s)",
+				g.verb, count(len(part.files), part.noun), part.what, status.Size(size),
+			)))
 		}
 	}
 
-	for _, project := range goneProjects {
-		report.Projects = append(report.Projects, project.dir)
-	}
+	return nil
+}
 
-	report.Shared, report.Bytes = sharedPaths, freed
-
-	if wantJSON(cmd) {
-		return printJSON(cmd, report)
-	}
-
-	if len(unused) == 0 && len(leftovers) == 0 && len(downloads) == 0 && len(answers) == 0 &&
-		saved == 0 && len(goneProjects) == 0 {
-		// After deleted generations, "nothing to delete" would contradict the
-		// lines above it.
-		text := "nothing to delete, every store path is in use"
-		for _, gone := range pruned {
-			if len(gone) > 0 {
-				text = "every store path is still in use"
-			}
-		}
-
-		if cache {
-			text += ", and every cached download belongs to one"
-		}
-
-		fmt.Fprintln(out, done(text))
-
-		return nil
-	}
-
+// summary is the closing line. cache reports that gc looked at the cache.
+func (g *gcRun) summary(cache bool) string {
 	var counts []string
 
 	for _, c := range []struct {
 		n            int
 		one, several string
 	}{
-		{len(goneProjects), "project", "projects"},
-		{len(unused), "store path", "store paths"},
-		{len(leftovers), "temporary file", "temporary files"},
-		{len(downloads), "cached file", "cached files"},
-		{len(answers), "kept answer", "kept answers"},
+		{len(g.report.Projects), "project", "projects"},
+		{len(g.report.StorePaths), "store path", "store paths"},
+		{len(g.report.Temporary), "temporary file", "temporary files"},
+		{g.report.Downloads.Files, "cached file", "cached files"},
+		{g.report.Answers.Files, "kept answer", "kept answers"},
 	} {
 		switch {
 		case c.n == 1:
@@ -476,8 +536,24 @@ func runGC(cmd *cobra.Command, r profile.Retention, retain ages, dryRun, cache b
 		}
 	}
 
-	if saved > 0 {
+	if g.saved > 0 {
 		counts = append(counts, "identical files")
+	}
+
+	if len(counts) == 0 {
+		text := "nothing to delete, every store path is in use"
+
+		// After deleted generations, "nothing to delete" would contradict the
+		// lines above it.
+		if len(g.report.Generations) > 0 {
+			text = "every store path is still in use"
+		}
+
+		if cache {
+			text += ", and every cached download belongs to one"
+		}
+
+		return text
 	}
 
 	noun := strings.Join(counts, ", ")
@@ -485,14 +561,12 @@ func runGC(cmd *cobra.Command, r profile.Retention, retain ages, dryRun, cache b
 		noun = noun[:i] + " and " + noun[i+2:]
 	}
 
-	summary := "freed"
-	if dryRun {
-		summary = "would free"
+	verb := "freed"
+	if g.dryRun {
+		verb = "would free"
 	}
 
-	fmt.Fprintln(out, done(fmt.Sprintf("%s %s from %s", summary, status.Size(freed), noun)))
-
-	return nil
+	return fmt.Sprintf("%s %s from %s", verb, status.Size(g.report.Bytes), noun)
 }
 
 // gcReport is what `oku gc --dry-run --json` prints: what gc would remove, and
