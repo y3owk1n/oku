@@ -575,6 +575,9 @@ order step in `prd/product.md`.
   while the list allows it, and picks again when it does not. An inferred
   package then infers again from the version `sync` picks. A manifest dep
   and a `[runtimes]` entry read their `version` the same way.
+- B608 [3] A version that a user writes may start with `v`, alone or in a
+  range, in `@version`, in the list, in a manifest dep and in `[runtimes]`.
+  `@v1.4.0` picks 1.4.0, and `oku.toml` records it without the `v`.
 - B123 [3] With `version.from = "npm"`, `add` picks the newest version of the
   package in the npm registry that is no prerelease and no higher than the
   version its `latest` tag names, and `add <ref>@x` picks x.
