@@ -481,6 +481,9 @@ order step in `prd/product.md`.
   top or in a package's entry, or a value of the wrong type, and changes
   nothing. For a table or key at the top it names the line. For one in a
   package's entry it names the entry and the key.
+- B632 [1] A value of the wrong type in a dep, a `[runtimes]` entry or a `bin`
+  table is an error that names the key, so `version = 22` without quotes cannot
+  drop a pin.
 - B525 [1] An install of a manifest with a key oku does not know goes ahead
   and warns of each such key with its line.
 - B526 [1] A ref in `include` or `[packages]` with `@version` fails, and the
