@@ -53,6 +53,8 @@ func TestB621GitLFSAsksOnlyTheServerOfTheRepo(t *testing.T) {
 	log := filepath.Join(m.fixtures, "..", "lfs.log")
 	config := filepath.Join(os.Getenv("HOME"), ".gitconfig")
 	t.Setenv("GIT_CONFIG_GLOBAL", config)
+	// The system may have the real git-lfs as this filter.
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	must(t, os.WriteFile(config, []byte("[filter \"lfs\"]\n\tsmudge = \"echo \\\"skip=$GIT_LFS_SKIP_SMUDGE url=$(git config lfs.url)\\\" >> "+log+"; cat\"\n"), 0o644))
 
 	repo := filepath.Join(m.fixtures, "repo")
