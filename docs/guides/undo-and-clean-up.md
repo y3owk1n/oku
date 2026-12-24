@@ -169,6 +169,7 @@ cache      ~/.cache/oku                 640.0 MiB  downloads 600.0 MiB, git 38.0
 other      ~/.local/share/oku           1.0 MiB    logs, secrets, trust
 total                                   2.0 GiB
 `oku gc` frees 312.0 MiB, and `oku gc --cache` frees 820.0 MiB
+`oku gc --older-than 30d` also deletes the generations from before the last 30 days, and the packages that only they use
 ```
 
 `oku du --packages` lists each store path, largest first, with the profile or
@@ -176,8 +177,8 @@ package that keeps it. `old:` marks one that only old generations keep, which
 `--keep` below frees. See [`oku du`](../reference/commands.md#oku-du).
 
 Old generations keep their packages in the store, so rollback needs no
-download. That also means a plain `oku gc` usually finds little to delete. Drop
-old generations first with `--keep`:
+download. That also means a plain `oku gc` usually finds little to delete.
+Delete old generations first with `--keep`:
 
 ```
 $ oku gc --keep 2
@@ -205,6 +206,18 @@ $ oku gc --keep 2
   prints that as JSON.
 - The kept generations keep their numbers, and the next change takes the
   number after the highest.
+
+To do this on every `oku gc`, set `keep`, `older_than` or both in
+[`config.toml`](../reference/oku-toml.md#configtoml):
+
+```toml
+[gc]
+older_than = "30d"
+```
+
+A plain `oku gc` then deletes the generations older than 30 days, and `oku du`
+counts them in what `oku gc` frees. With `--keep` or `--older-than` on the
+command line, oku ignores `[gc]`.
 
 With nothing to delete it says `nothing to delete, every store path is in use`.
 When it deleted generations and no store path became unused, it says
@@ -234,9 +247,9 @@ A package whose download gc deleted still runs, because its store path holds the
 unpacked content. oku downloads the file again when it has to unpack or build it
 once more, since `oku.lock` pins its digest. `--cache-older-than` sets how
 long a download and an API answer stay, and turns on `--cache`.
-`oku gc --cache-older-than 2w` keeps two weeks of them and deletes no
-generation. `--older-than` also sets that age when `--cache-older-than` is not
-given, but it deletes old generations too.
+`oku gc --cache-older-than 2w` keeps two weeks of them. It deletes no
+generation unless `[gc]` says so. `--older-than` also sets that age when
+`--cache-older-than` is not given, but it deletes old generations too.
 A deleted API answer costs one request the next time a lookup needs it. Deleting
 the whole cache is also safe, and oku downloads again when it needs a file.
 [Paths](../reference/paths.md) lists every directory.

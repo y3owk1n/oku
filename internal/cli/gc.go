@@ -17,6 +17,7 @@ import (
 	"github.com/y3owk1n/oku/internal/forge"
 	"github.com/y3owk1n/oku/internal/list"
 	"github.com/y3owk1n/oku/internal/profile"
+	"github.com/y3owk1n/oku/internal/source"
 	"github.com/y3owk1n/oku/internal/status"
 	"github.com/y3owk1n/oku/internal/store"
 	"github.com/y3owk1n/oku/internal/tempdir"
@@ -43,12 +44,13 @@ Old generations keep their packages in the store so rollback needs no download.
 weeks, and keeps the one that was active then, so you can still roll back to
 that date.
 With both, a generation stays when either flag keeps it.
+[gc] in config.toml sets keep and older_than for every gc without these two
+flags.
 --cache also deletes the downloads that no kept store path was made from, the
 downloads that no install has used for two days, and the API answers that no
 command has read for a month. --cache-older-than sets that age for both and
-turns --cache on, so the cache clears without deleting a generation. With
---older-than and no --cache-older-than, both stay for the age it names
-instead.
+turns --cache on. With --older-than and no --cache-older-than, both stay for
+the age it names instead.
 
 gc also shares the identical files of store paths that an older oku installed,
 so the disk keeps each of them once.`,
@@ -121,6 +123,41 @@ func parseAge(flag, text string) (time.Duration, error) {
 	return age, nil
 }
 
+// retention returns what [gc] in config.toml keeps, and a line that says so. The
+// line is empty when config.toml has no [gc], and gc then keeps every generation.
+func (e env) retention() (profile.Retention, string, error) {
+	config, err := source.Read(e.configPath())
+	if err != nil {
+		return profile.Retention{}, "", err
+	}
+
+	var (
+		r    profile.Retention
+		kept []string
+	)
+
+	if n := config.GC.Keep; n != nil {
+		r.Keep = *n
+		kept = append(kept, "the newest "+count(*n, "generation"))
+	}
+
+	if text := config.GC.OlderThan; text != nil {
+		age, err := list.ParseAge(*text)
+		if err != nil {
+			return profile.Retention{}, "", err
+		}
+
+		r.Since = time.Now().Add(-age)
+		kept = append(kept, "the generations of the last "+*text)
+	}
+
+	if len(kept) == 0 {
+		return r, "", nil
+	}
+
+	return r, "[gc] in config.toml keeps " + strings.Join(kept, " and "), nil
+}
+
 // ages is how long each part of the cache stays after oku last read it.
 type ages struct {
 	downloads time.Duration
@@ -138,6 +175,14 @@ func runGC(cmd *cobra.Command, r profile.Retention, retain ages, dryRun, cache b
 		return errors.Join(err, errors.New(
 			"the last change did not finish. Run `oku sync` first, which puts the machine back",
 		))
+	}
+
+	rule := ""
+
+	if r.Keep == 0 && r.Since.IsZero() {
+		if r, rule, err = e.retention(); err != nil {
+			return err
+		}
 	}
 
 	profiles, err := profile.All(e.data)
@@ -196,6 +241,12 @@ func runGC(cmd *cobra.Command, r profile.Retention, retain ages, dryRun, cache b
 		for _, prof := range profiles {
 			if pruned[prof], err = prof.Prune(r, dryRun); err != nil {
 				return err
+			}
+
+			if len(pruned[prof]) > 0 && rule != "" {
+				fmt.Fprintln(out, rule)
+
+				rule = ""
 			}
 
 			for _, n := range pruned[prof] {

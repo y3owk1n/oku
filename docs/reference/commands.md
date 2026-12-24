@@ -1017,7 +1017,7 @@ identical files of store paths that an older oku installed, see
 | `--keep N` | First deletes all generations of each profile except the newest N. The active generation always stays. N is at least 1. |
 | `--older-than AGE` | First deletes the generations of each profile older than AGE, a number of hours, days or weeks such as `12h`, `30d` or `2w`, the same ages that `--min-release-age` takes. It keeps the newest generation older than AGE, which was active then, so you can still roll back to how things were AGE ago. With `--keep`, a generation stays when either flag keeps it. With `--cache` and no `--cache-older-than`, it also sets how long a download and an API answer stay. |
 | `--cache` | Also deletes the downloads in the cache that no kept store path was made from, the downloads that no install has used for two days, and the API answers that no command has read for 30 days, see below. |
-| `--cache-older-than AGE` | Sets how long a download and an API answer stay without being read, and turns on `--cache`. It takes the same ages as `--older-than`, and oku uses it instead of `--older-than` for the cache. It deletes no generation, so every rollback stays. |
+| `--cache-older-than AGE` | Sets how long a download and an API answer stay without being read, and turns on `--cache`. It takes the same ages as `--older-than`, and oku uses it instead of `--older-than` for the cache. By itself it deletes no generation. |
 | `--dry-run` | Prints what would be deleted and deletes nothing. |
 
 ```
@@ -1027,9 +1027,20 @@ $ oku gc --keep 2
 ✓ freed 4.6 MiB from 1 store path
 ```
 
-- Old generations keep their packages, so a plain `oku gc` usually finds
-  little. With nothing to delete it prints `nothing to delete, every store
-  path is in use`. When `--keep` deleted generations and no store path became
+- `[gc]` in [`config.toml`](oku-toml.md#configtoml) sets `keep` and
+  `older_than` for every `oku gc` that has neither `--keep` nor `--older-than`.
+  With one of those flags, oku ignores `[gc]`. gc prints a line before it
+  deletes a generation because of `[gc]`:
+
+  ```
+  $ oku gc
+  [gc] in config.toml keeps the generations of the last 30d
+  - removed generation 1
+  ```
+- `[gc]` does not change how long `--cache` keeps a download or an API answer.
+- Without `[gc]`, a plain `oku gc` keeps every generation and its packages, so
+  it usually finds little. With nothing to delete it prints `nothing to delete,
+  every store path is in use`. When `--keep` deleted generations and no store path became
   unused, it prints `every store path is still in use`. With `--cache` either
   message ends with `, and every cached download belongs to one`.
 - It removes the profile of a project that is gone, whose folder no longer
@@ -1121,16 +1132,20 @@ other      ~/.local/share/oku           1.2 MiB    logs, secrets, trust
 total                                   11.5 GiB
 an app or a font that oku cloned shares its blocks with the store, so it takes less disk than its size above
 `oku gc` frees 1.2 GiB, and `oku gc --cache` frees 2.8 GiB
+`oku gc --older-than 30d` also deletes the generations from before the last 30 days, and the packages that only they use
 ```
 
-The last line says what `oku gc` frees, and what `oku gc --cache` frees, which
-includes it. The line above it appears on a filesystem that clones. An app or a
+One line says what `oku gc` frees, and what `oku gc --cache` frees, which
+includes it. Both count the generations that `[gc]` in
+[`config.toml`](oku-toml.md#configtoml) deletes. The last line appears when only
+old generations hold a store path and `config.toml` has no `[gc]`. The line
+about apps and fonts appears on a filesystem that clones. An app or a
 font oku placed there shares its blocks with the file in the store, and no
 filesystem says how many, so the size in its row is an upper bound.
 
 | Area | What it holds |
 |---|---|
-| `store` | Every store path, with a file that store paths share counted once. `unused` is what `oku gc` frees. `only in old generations` is what `oku gc --keep` can free once those generations go. After `oku setup --system` there is a row for the shared store and one for the old store. |
+| `store` | Every store path, with a file that store paths share counted once. `unused` is what `oku gc` frees. `only in old generations` is what `oku gc --keep` or `--older-than` can free once those generations go. After `oku setup --system` there is a row for the shared store and one for the old store. |
 | `profiles` | The generations of every profile. |
 | `cache` | Downloads, `git+` clones and API answers. |
 | `apps`, `fonts` | The copies oku placed outside the store, from the ledger, each by its size. Absent when there are none. |
