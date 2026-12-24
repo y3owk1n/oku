@@ -620,7 +620,10 @@ stops, and names the fix, when:
 
 oku cannot tell an upstream that replaced a release file from an attack. Check
 with the author before you accept it, and read the lock diff before you commit
-it. Every pin and what it stops is in [what each pin does](lock.md#what-each-pin-does).
+it. `oku update` accepts the new digest, and warns about each file that upstream
+replaced at the same version. It warns about the files of every platform in the
+lock. `oku rollback` then restores the old lock. Every pin and what it stops is
+in [what each pin does](lock.md#what-each-pin-does).
 
 ## Archives
 

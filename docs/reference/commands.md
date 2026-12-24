@@ -277,6 +277,15 @@ ripgrep 14.1.1, manifest changed
 tool 1.0.0, checksum changed
 ```
 
+When a download has another checksum than `oku.lock` pinned for the same
+version and URL, oku warns and names each platform. It compares every platform
+in the lock, and the deps of each package:
+
+```
+tool 1.0.0: upstream replaced the download for linux-amd64-glibc after oku.lock pinned it, and kept the version
+if its developer did not announce that, `oku rollback` brings the old checksum back
+```
+
 When nothing changed it prints `already in sync`.
 
 ### oku outdated

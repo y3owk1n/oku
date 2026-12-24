@@ -444,9 +444,10 @@ ripgrep 14.1.1, manifest changed
 tool 1.0.0, checksum changed
 ```
 
-Read those lines, and the diff of `oku.lock`, before you commit it. If an
-update breaks something, `oku rollback` puts the previous generation and its
-lock back, see [Undo a change](undo-and-clean-up.md).
+oku warns when upstream replaced a file and kept its version, for every
+platform in the lock. Read those lines, and the diff of `oku.lock`, before you
+commit it. If an update breaks something, `oku rollback` puts the previous
+generation and its lock back, see [Undo a change](undo-and-clean-up.md).
 
 ## Remove a package
 

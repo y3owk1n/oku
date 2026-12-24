@@ -1565,6 +1565,11 @@ order step in `prd/product.md`.
   `update` writes the same lock. It downloads nothing for it. A download that
   nothing states a digest for keeps its label. Such a build source gets
   `first-use`.
+- B603 [10] `update` warns when a download has another digest than the lock
+  pinned for the same version and URL. It names the package or the dep, and
+  each platform in the lock where the digest changed. `--dry-run` warns too.
+  When oku can check the new file only more weakly, `update` stops as it does
+  for a new version.
 - B498 [10] `add --dry-run` shows the check, with `verified` in `--json`, and
   `info` shows the check the lock recorded for the machine.
 - B499 [10] With `[lock]` `unverified = "refuse"`, `add`, `update`, `sync`,
