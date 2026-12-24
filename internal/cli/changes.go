@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/y3owk1n/oku/internal/install"
 	"github.com/y3owk1n/oku/internal/lock"
 	"github.com/y3owk1n/oku/internal/profile"
 )
@@ -200,7 +201,7 @@ func packageDeltas(was, now lock.Package) []delta {
 		}
 	}
 
-	if sums := newChecksums(was, now); len(sums) > 0 {
+	if sums := install.NewChecksums(was, now); len(sums) > 0 {
 		row.Before, row.After = was.VersionOn(sums[0]), now.VersionOn(sums[0])
 		row.Note = repinned(sums)
 

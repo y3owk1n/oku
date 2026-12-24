@@ -97,7 +97,7 @@ the apps and fonts it copied out of the store, and the rest of its data.
 			}
 
 			answers, err := forge.StaleAnswers(
-				filepath.Join(e.cache, "api"), time.Now(), forge.AnswerRetention,
+				filepath.Join(e.Cache, "api"), time.Now(), forge.AnswerRetention,
 			)
 			if err != nil {
 				return err
@@ -361,12 +361,12 @@ func (e env) measureAreas(
 		count(len(profiles), "profile") + ", " + count(gens, "generation"),
 	})
 
-	cache := area{Area: "cache", Paths: []string{e.cache}}
+	cache := area{Area: "cache", Paths: []string{e.Cache}}
 
 	var parts []string
 
 	for _, name := range []string{"downloads", "git", "api"} {
-		size := m.size(filepath.Join(e.cache, name))
+		size := m.size(filepath.Join(e.Cache, name))
 		if size > 0 {
 			parts = append(parts, name+" "+status.Size(size))
 		}
@@ -375,7 +375,7 @@ func (e env) measureAreas(
 	}
 
 	cache.detail = strings.Join(parts, ", ")
-	cache.Bytes += m.sizeExcept(e.cache, "downloads", "git", "api")
+	cache.Bytes += m.sizeExcept(e.Cache, "downloads", "git", "api")
 	areas = append(areas, cache)
 
 	ledger, err := expose.ReadLedger(e.data)
@@ -512,7 +512,7 @@ func (e env) duAreas(
 	// where oku clones.
 	for _, a := range areas {
 		if (a.Area == "apps" || a.Area == "fonts") && len(a.Paths) > 0 &&
-			clone.Possible(e.store().Dir(), a.Paths[0]) {
+			clone.Possible(e.Store().Dir(), a.Paths[0]) {
 			hint(out, "an app or a font that oku cloned shares its blocks with the store, "+
 				"so it takes less disk than its size above")
 

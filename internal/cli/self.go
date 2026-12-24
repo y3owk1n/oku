@@ -78,16 +78,16 @@ func runUninstall(
 
 	if keepList {
 		for _, name := range listFiles {
-			if _, err := os.Stat(filepath.Join(e.config, name)); err == nil {
-				kept = append(kept, filepath.Join(e.config, name))
+			if _, err := os.Stat(filepath.Join(e.Config, name)); err == nil {
+				kept = append(kept, filepath.Join(e.Config, name))
 			}
 		}
 	}
 
 	fmt.Fprintln(out, s.Bold("this removes:"))
 	fmt.Fprintf(out, "  store and profiles  %s\n", s.Home(e.data))
-	fmt.Fprintf(out, "  cache               %s\n", s.Home(e.cache))
-	fmt.Fprintf(out, "  config              oku's own files in %s\n", s.Home(e.config))
+	fmt.Fprintf(out, "  cache               %s\n", s.Home(e.Cache))
+	fmt.Fprintf(out, "  config              oku's own files in %s\n", s.Home(e.Config))
 	fmt.Fprintf(out, "  binary              %s\n", s.Home(executable))
 
 	pages, err := manPages(manPath)
@@ -99,8 +99,8 @@ func runUninstall(
 		fmt.Fprintf(out, "  man pages           oku's pages in %s\n", s.Home(filepath.Join(manPath, "man1")))
 	}
 
-	if e.root != e.data {
-		fmt.Fprintf(out, "  shared store root   %s%s\n", s.Home(e.root), s.Warn(" (needs administrator rights)"))
+	if e.Root != e.data {
+		fmt.Fprintf(out, "  shared store root   %s%s\n", s.Home(e.Root), s.Warn(" (needs administrator rights)"))
 	}
 
 	ledger, err := expose.ReadLedger(e.data)
@@ -108,7 +108,7 @@ func runUninstall(
 		return err
 	}
 
-	needsRoot := e.root != e.data
+	needsRoot := e.Root != e.data
 
 	for _, item := range ledger.Items {
 		note := ""
@@ -167,7 +167,7 @@ func runUninstall(
 	// The cache goes first because on Windows it is inside the data directory. A
 	// program that oku installed may still run, and Windows keeps its files, so
 	// they move aside and go once it ends.
-	for _, dir := range []string{e.cache, e.data} {
+	for _, dir := range []string{e.Cache, e.data} {
 		if err := trash.Remove(dir, uninstalled(e.data)); err != nil {
 			return fmt.Errorf("remove %s: %w", dir, err)
 		}
@@ -178,9 +178,9 @@ func runUninstall(
 		return err
 	}
 
-	notOkus, err := removeConfig(e.config, keepList)
+	notOkus, err := removeConfig(e.Config, keepList)
 	if err != nil {
-		return fmt.Errorf("remove %s: %w", e.config, err)
+		return fmt.Errorf("remove %s: %w", e.Config, err)
 	}
 
 	if err := removeBinary(executable); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -193,7 +193,7 @@ func runUninstall(
 
 	var aside []string
 
-	for _, dir := range []string{uninstalled(e.data), uninstalled(e.root)} {
+	for _, dir := range []string{uninstalled(e.data), uninstalled(e.Root)} {
 		if _, err := os.Stat(dir); err == nil && !slices.Contains(aside, dir) {
 			if err := deleteLater(dir); err != nil {
 				return fmt.Errorf("remove %s: %w", dir, err)
@@ -305,27 +305,27 @@ func uninstalled(dir string) string {
 // deletes the directory itself, which needs administrator rights. Without
 // elevated it returns the directory it left behind.
 func removeSharedRoot(ctx context.Context, opts Options, e env, elevated bool) (string, error) {
-	if e.root == e.data {
+	if e.Root == e.data {
 		return "", nil
 	}
 
-	entries, err := os.ReadDir(e.root)
+	entries, err := os.ReadDir(e.Root)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("read %s: %w", e.root, err)
+		return "", fmt.Errorf("read %s: %w", e.Root, err)
 	}
 
 	for _, entry := range entries {
-		if err := trash.Remove(filepath.Join(e.root, entry.Name()), uninstalled(e.root)); err != nil {
-			return "", fmt.Errorf("remove %s: %w", e.root, err)
+		if err := trash.Remove(filepath.Join(e.Root, entry.Name()), uninstalled(e.Root)); err != nil {
+			return "", fmt.Errorf("remove %s: %w", e.Root, err)
 		}
 	}
 
 	if !elevated {
-		return e.root, nil
+		return e.Root, nil
 	}
 
-	if err := elevate(ctx, opts, removeDirArgv(e.root)); err != nil {
-		return "", fmt.Errorf("remove %s: %w", e.root, err)
+	if err := elevate(ctx, opts, removeDirArgv(e.Root)); err != nil {
+		return "", fmt.Errorf("remove %s: %w", e.Root, err)
 	}
 
 	return "", nil

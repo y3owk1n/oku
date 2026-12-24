@@ -1,4 +1,4 @@
-package cli
+package install
 
 import (
 	"cmp"
@@ -34,11 +34,11 @@ func verifiedBy(signature, stated, sha256URL, published string) string {
 	return ""
 }
 
-// pinVerified returns the check that oku.lock records for a download. A digest
+// PinVerified returns the check that oku.lock records for a download. A digest
 // that oku.lock pinned keeps the check it was pinned with, so a sync writes
 // the same lock. Otherwise it is stated, or a first use when nothing states a
 // digest.
-func pinVerified(stated string, pinned bool, at lock.Platform) string {
+func PinVerified(stated string, pinned bool, at lock.Platform) string {
 	switch {
 	case pinned:
 		return at.Verified
@@ -49,9 +49,9 @@ func pinVerified(stated string, pinned bool, at lock.Platform) string {
 	return lock.VerifiedFirstUse
 }
 
-// artifactVerified returns what states a digest for artifact a of m, before
+// ArtifactVerified returns what states a digest for artifact a of m, before
 // the install fills in the digest that release publishes.
-func artifactVerified(m *manifest.Manifest, a manifest.Artifact, release resolve.Release) string {
+func ArtifactVerified(m *manifest.Manifest, a manifest.Artifact, release resolve.Release) string {
 	published := release.Digests[a.URL]
 	if published == "" {
 		published = release.Integrity[a.URL]
@@ -78,10 +78,10 @@ func artifactVerified(m *manifest.Manifest, a manifest.Artifact, release resolve
 	return verifiedBy(signature, stated, a.SHA256URL, published)
 }
 
-// sourceVerified returns the check that oku.lock records for the source of the
-// build of m on p, as pinVerified does. A build that downloads no archive has
+// SourceVerified returns the check that oku.lock records for the source of the
+// build of m on p, as PinVerified does. A build that downloads no archive has
 // none, and a signing key covers artifacts only.
-func sourceVerified(
+func SourceVerified(
 	m *manifest.Manifest,
 	release resolve.Release,
 	p platform.Platform,
@@ -98,7 +98,7 @@ func sourceVerified(
 		"version": m.Version.Value, "tag": m.Tag, "os": p.OS, "arch": p.Arch, "libc": p.Libc,
 	})
 
-	return pinVerified(verifiedBy("", src.SHA256, src.SHA256URL, release.Digests[url]), pinned, at)
+	return PinVerified(verifiedBy("", src.SHA256, src.SHA256URL, release.Digests[url]), pinned, at)
 }
 
 // publishedSource returns a copy of m whose build source states the digest that
@@ -128,8 +128,8 @@ func publishedSource(m *manifest.Manifest, release resolve.Release, p platform.P
 	return &published
 }
 
-// verifiedText says in words what oku checked a download against.
-func verifiedText(verified string) string {
+// VerifiedText says in words what oku checked a download against.
+func VerifiedText(verified string) string {
 	switch verified {
 	case lock.VerifiedSigstore:
 		return "a Sigstore signature by the manifest's signer workflow"
@@ -150,17 +150,17 @@ func verifiedText(verified string) string {
 	return verified
 }
 
-// checkVerified returns an error when oku would check the download for p
+// CheckVerified returns an error when oku would check the download for p
 // more weakly than it checked the one oku.lock pinned, unless req accepts that.
 // oku does not compare a package whose ref changed, since the user chose the
 // new source.
-func (req request) checkVerified(p platform.Platform, now string) error {
+func (req Request) CheckVerified(p platform.Platform, now string) error {
 	was := req.lockedCheck(p)
-	if req.acceptWeaker || req.previous.Ref != req.ref.String() || !lock.Weaker(now, was) {
+	if req.AcceptWeaker || req.Previous.Ref != req.Ref.String() || !lock.Weaker(now, was) {
 		return nil
 	}
 
-	how := "oku can check the new one only against " + verifiedText(now)
+	how := "oku can check the new one only against " + VerifiedText(now)
 	if now == lock.VerifiedFirstUse {
 		how = "nothing states a digest for the new one, so oku would trust its first download"
 	}
@@ -168,7 +168,7 @@ func (req request) checkVerified(p platform.Platform, now string) error {
 	return fmt.Errorf(
 		"oku.lock checked the download for %s against %s, and %s\n"+
 			"if the developer announced this change, run the command again with --accept-weaker-check",
-		p, verifiedText(was), how,
+		p, VerifiedText(was), how,
 	)
 }
 
@@ -177,15 +177,15 @@ func (req request) checkVerified(p platform.Platform, now string) error {
 // counts, since one file has one digest. An older oku labelled the source of a
 // build on the other platforms as checked against the manifest. Only the
 // source had published its digest.
-func (req request) lockedCheck(p platform.Platform) string {
-	at := req.previous.Platforms[p.String()]
+func (req Request) lockedCheck(p platform.Platform) string {
+	at := req.Previous.Platforms[p.String()]
 	if at.SHA256 == "" {
 		return at.Verified
 	}
 
 	was := at.Verified
 
-	for _, other := range req.previous.Platforms {
+	for _, other := range req.Previous.Platforms {
 		if other.URL == at.URL && other.SHA256 == at.SHA256 && lock.Weaker(other.Verified, was) {
 			was = other.Verified
 		}
@@ -194,13 +194,13 @@ func (req request) lockedCheck(p platform.Platform) string {
 	return was
 }
 
-// replacedDownloads compares the digests of was and now for the same version and
+// ReplacedDownloads compares the digests of was and now for the same version and
 // URL. It returns a note for the package, and one for each dep, that names the
 // platforms where the digest changed.
-func replacedDownloads(was, now lock.Package) []string {
+func ReplacedDownloads(was, now lock.Package) []string {
 	var notes []string
 
-	platforms := slices.DeleteFunc(newChecksums(was, now), func(key string) bool {
+	platforms := slices.DeleteFunc(NewChecksums(was, now), func(key string) bool {
 		return was.Platforms[key].URL != now.Platforms[key].URL
 	})
 
@@ -214,7 +214,7 @@ func replacedDownloads(was, now lock.Package) []string {
 	for _, dep := range now.Deps {
 		for _, old := range was.Deps {
 			if old.Ref == dep.Ref {
-				notes = append(notes, replacedDownloads(old, dep)...)
+				notes = append(notes, ReplacedDownloads(old, dep)...)
 			}
 		}
 	}
@@ -226,10 +226,10 @@ func replacedDownloads(was, now lock.Package) []string {
 // for p, when the package moves to a newer version of the same ref, or zero. A
 // newer release that is signed earlier could be an older file, so the store
 // refuses it unless req accepts a weaker check.
-func (req request) signedAfter(p platform.Platform, version string) int64 {
-	was := req.previous.Platforms[p.String()]
-	if req.acceptWeaker || req.previous.Ref != req.ref.String() ||
-		resolve.Compare(version, cmp.Or(was.Version, req.previous.Version)) <= 0 {
+func (req Request) signedAfter(p platform.Platform, version string) int64 {
+	was := req.Previous.Platforms[p.String()]
+	if req.AcceptWeaker || req.Previous.Ref != req.Ref.String() ||
+		resolve.Compare(version, cmp.Or(was.Version, req.Previous.Version)) <= 0 {
 		return 0
 	}
 
@@ -238,12 +238,12 @@ func (req request) signedAfter(p platform.Platform, version string) int64 {
 
 // trust runs req.checkTrust for the first download of version of the package
 // called name for p.
-func (req request) trust(name, version string, p platform.Platform) error {
-	if req.checkTrust == nil {
+func (req Request) trust(name, version string, p platform.Platform) error {
+	if req.CheckTrust == nil {
 		return nil
 	}
 
-	return req.checkTrust(name, version, p)
+	return req.CheckTrust(name, version, p)
 }
 
 // pinSigner applies to m the signer that the list pins for the package. A
@@ -252,8 +252,8 @@ func (req request) trust(name, version string, p platform.Platform) error {
 // manifest could otherwise keep the signer's name and drop its signatures. A
 // minisign key needs no such check, since every artifact's signature is at its
 // URL with ".minisig" appended.
-func (req request) pinSigner(m *manifest.Manifest) error {
-	if key := req.signingKey; key != "" {
+func (req Request) pinSigner(m *manifest.Manifest) error {
+	if key := req.SigningKey; key != "" {
 		if m.Package.SigningKey != "" && m.Package.SigningKey != key {
 			return fmt.Errorf("oku.toml pins the signing key %s, and the manifest names %s", key, m.Package.SigningKey)
 		}
@@ -261,7 +261,7 @@ func (req request) pinSigner(m *manifest.Manifest) error {
 		m.Package.SigningKey = key
 	}
 
-	switch w := req.signerWorkflow; {
+	switch w := req.SignerWorkflow; {
 	case w == "":
 	case m.Package.SignerWorkflow == "":
 		return fmt.Errorf("oku.toml pins the signer workflow %s, and the manifest names no Sigstore signature", w)
@@ -272,16 +272,16 @@ func (req request) pinSigner(m *manifest.Manifest) error {
 	who := ""
 
 	switch {
-	case req.signerWorkflow != "":
-		who = "the signer workflow " + req.signerWorkflow
-	case manifest.CosignKey(req.signingKey):
-		who = "the signing key " + req.signingKey
+	case req.SignerWorkflow != "":
+		who = "the signer workflow " + req.SignerWorkflow
+	case manifest.CosignKey(req.SigningKey):
+		who = "the signing key " + req.SigningKey
 	default:
 		return nil
 	}
 
 	for i, a := range m.Artifacts {
-		if !a.Sigstore() && (req.signerWorkflow == "" || !m.Package.Attestations) {
+		if !a.Sigstore() && (req.SignerWorkflow == "" || !m.Package.Attestations) {
 			return fmt.Errorf(
 				"oku.toml pins %s, and artifact[%d] of the manifest names no signature for it to check", who, i,
 			)
@@ -291,28 +291,28 @@ func (req request) pinSigner(m *manifest.Manifest) error {
 	return nil
 }
 
-// osvEcosystems are OSV's names for the registries of the refs it knows.
-var osvEcosystems = map[ref.Kind]string{
+// OSVEcosystems are OSV's names for the registries of the refs it knows.
+var OSVEcosystems = map[ref.Kind]string{
 	ref.NPM: "npm", ref.PyPI: "PyPI", ref.Cargo: "crates.io", ref.Go: "Go",
 }
 
-// maliciousError refuses version of r, which OSV lists as malicious in ids. A
+// MaliciousError refuses version of r, which OSV lists as malicious in ids. A
 // package that oku.lock holds keeps its locked version, as for a declined build.
-func maliciousError(r ref.Ref, version string, ids []string) notApprovedError {
+func MaliciousError(r ref.Ref, version string, ids []string) NotApprovedError {
 	why := fmt.Sprintf("OSV lists it as malicious, see https://osv.dev/vulnerability/%s", ids[0])
 
-	return notApprovedError{
-		version: version,
-		text: fmt.Sprintf("%s %s: OSV lists it as malicious in %s\nadd another version with @<version>",
+	return NotApprovedError{
+		Version: version,
+		Text: fmt.Sprintf("%s %s: OSV lists it as malicious in %s\nadd another version with @<version>",
 			r, version, strings.Join(ids, ", ")),
-		why:  why,
-		kept: fmt.Sprintf("%s was not taken, since %s", version, why),
+		Why:  why,
+		Kept: fmt.Sprintf("%s was not taken, since %s", version, why),
 	}
 }
 
-// newChecksums returns the platforms where was and now pin the same version of a
+// NewChecksums returns the platforms where was and now pin the same version of a
 // package with another checksum.
-func newChecksums(was, now lock.Package) []string {
+func NewChecksums(was, now lock.Package) []string {
 	var keys []string
 
 	for _, key := range slices.Sorted(maps.Keys(now.Platforms)) {
@@ -329,12 +329,12 @@ func newChecksums(was, now lock.Package) []string {
 // approve, or that oku could not ask about without a terminal.
 var errNotApproved = errors.New("not approved")
 
-// notApprovedError is errNotApproved for one version, and why. kept says why
+// NotApprovedError is errNotApproved for one version, and why. kept says why
 // the package keeps its locked version, when that is not a declined build.
-type notApprovedError struct {
-	version, text, why, kept string
+type NotApprovedError struct {
+	Version, Text, Why, Kept string
 }
 
-func (n notApprovedError) Error() string { return n.text }
+func (n NotApprovedError) Error() string { return n.Text }
 
-func (n notApprovedError) Is(target error) bool { return target == errNotApproved }
+func (n NotApprovedError) Is(target error) bool { return target == errNotApproved }

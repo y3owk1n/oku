@@ -127,7 +127,7 @@ func parseAge(flag, text string) (time.Duration, error) {
 // retention returns what [gc] in config.toml keeps, and a line that says so. The
 // line is empty when config.toml has no [gc], and gc then keeps every generation.
 func (e env) retention() (profile.Retention, string, error) {
-	config, err := source.Read(e.configPath())
+	config, err := source.Read(e.ConfigPath())
 	if err != nil {
 		return profile.Retention{}, "", err
 	}
@@ -472,7 +472,7 @@ func (g *gcRun) cacheFiles(used map[string]bool, retain ages) error {
 		return err
 	}
 
-	answers, err := forge.StaleAnswers(filepath.Join(g.e.cache, "api"), time.Now(), retain.answers)
+	answers, err := forge.StaleAnswers(filepath.Join(g.e.Cache, "api"), time.Now(), retain.answers)
 	if err != nil {
 		return err
 	}
@@ -610,5 +610,5 @@ func (e env) staleDownloads(used map[string]bool, keepFor time.Duration) (map[st
 		}
 	}
 
-	return e.store().StaleDownloads(keep, keepFor)
+	return e.Store().StaleDownloads(keep, keepFor)
 }

@@ -37,7 +37,7 @@ func completePackages(opts Options) cobra.CompletionFunc {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
 
-		locked, err := lock.Read(e.lockPath())
+		locked, err := lock.Read(e.LockPath())
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
@@ -98,7 +98,7 @@ func completeConfig(list func(*source.Config) []string) cobra.CompletionFunc {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
 
-		config, err := source.Read(e.configPath())
+		config, err := source.Read(e.ConfigPath())
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
@@ -129,7 +129,7 @@ func completeRefs(_ *cobra.Command, _ []string, toComplete string) ([]cobra.Comp
 	}
 
 	if e, err := loadEnv(); err == nil {
-		if config, err := source.Read(e.configPath()); err == nil {
+		if config, err := source.Read(e.ConfigPath()); err == nil {
 			for _, alias := range slices.Sorted(maps.Keys(config.Sources)) {
 				out = append(out, alias+"/")
 			}

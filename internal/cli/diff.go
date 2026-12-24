@@ -94,7 +94,7 @@ func (e env) diff(args []string) ([]delta, error) {
 	}
 
 	// One lock compares with the list's, which may not exist yet.
-	paths := append(slices.Clone(args), e.lockPath())[:2]
+	paths := append(slices.Clone(args), e.LockPath())[:2]
 
 	locks := make([]*lock.Lock, 2)
 

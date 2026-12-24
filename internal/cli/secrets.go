@@ -87,7 +87,7 @@ func sealedHash(text string, refs []profile.SecretRef, mode fs.FileMode) string 
 // packages of that generation comes before one on PATH, so the sync that
 // installs sops can also use it.
 func (e env) decrypter(n int) secret.Decrypter {
-	d := secret.Decrypter{Identities: secret.IdentityFile(filepath.Dir(e.config))}
+	d := secret.Decrypter{Identities: secret.IdentityFile(filepath.Dir(e.Config))}
 
 	name := "sops"
 	if runtime.GOOS == "windows" {

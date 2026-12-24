@@ -42,7 +42,7 @@ command's exit code.`,
 
 			// A project's [env] can put its own programs first on PATH, so exec
 			// applies it only as the hook does, once the user allowed it.
-			if e.project != "" {
+			if e.Project != "" {
 				if active, why := e.projectActive(); !active {
 					return errors.New(why)
 				}

@@ -154,11 +154,11 @@ func (e env) planExposed(
 		return exposePlan{}, err
 	}
 
-	if reason := e.skippedServices(opts, pkgs); reason != "" && e.project == "" {
+	if reason := e.skippedServices(opts, pkgs); reason != "" && e.Project == "" {
 		warn(notice, "services are skipped, because %s", reason)
 	}
 
-	if e.project != "" {
+	if e.Project != "" {
 		if len(wanted) > 0 {
 			warn(notice, "apps, fonts and services are only set up from the global list, not from a project")
 		}
@@ -210,7 +210,7 @@ func (e env) planExposed(
 
 // placeExposed makes the apps, fonts and services on this machine match plan.
 func (e env) placeExposed(cmd *cobra.Command, opts Options, plan exposePlan) error {
-	if e.project != "" {
+	if e.Project != "" {
 		return nil
 	}
 

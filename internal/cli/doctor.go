@@ -173,7 +173,7 @@ func checkSecrets(r *report, e env) {
 // the machine lacks, for the global list and the project's.
 func checkHost(r *report, opts Options, e env) error {
 	profiles := []*profile.Profile{e.globalProfile()}
-	if e.project != "" {
+	if e.Project != "" {
 		profiles = append(profiles, e.profile())
 	}
 
@@ -226,22 +226,22 @@ func checkPending(r *report, e env) {
 }
 
 func checkStore(r *report, e env) {
-	storeDir := filepath.Join(e.root, "store")
+	storeDir := filepath.Join(e.Root, "store")
 
-	if e.root == e.data {
+	if e.Root == e.data {
 		r.ok("the store is %s, in your data directory", storeDir)
 	} else {
 		r.ok("the store is %s, the shared root from `oku setup --system`", storeDir)
 	}
 
 	// A store that does not exist yet is a fresh install, not a problem.
-	if _, err := os.Stat(e.root); err != nil {
+	if _, err := os.Stat(e.Root); err != nil {
 		return
 	}
 
-	probe, err := os.CreateTemp(e.root, ".doctor-*")
+	probe, err := os.CreateTemp(e.Root, ".doctor-*")
 	if err != nil {
-		r.problem("oku cannot write to %s: %v", e.root, err)
+		r.problem("oku cannot write to %s: %v", e.Root, err)
 
 		return
 	}
@@ -292,7 +292,7 @@ func checkDisk(ctx context.Context, r *report, e env) error {
 		return nil
 	}
 
-	shares, err := e.store().CanShare()
+	shares, err := e.Store().CanShare()
 
 	switch {
 	case err != nil:

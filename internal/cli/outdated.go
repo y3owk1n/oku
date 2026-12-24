@@ -59,7 +59,7 @@ type staleness struct {
 }
 
 func (e env) outdated(cmd *cobra.Command, opts Options) error {
-	locked, err := lock.Read(e.lockPath())
+	locked, err := lock.Read(e.LockPath())
 	if err != nil {
 		return err
 	}
@@ -157,7 +157,7 @@ func (e env) newestOf(
 	want string,
 	age time.Duration,
 ) (string, string, resolve.Release, error) {
-	r, err := ref.ParseIn(e.listDir(), pkg.Ref)
+	r, err := ref.ParseIn(e.ListDir(), pkg.Ref)
 	if err != nil {
 		return "", "", resolve.Release{}, err
 	}
@@ -166,7 +166,7 @@ func (e env) newestOf(
 	// again would open release assets, which the version does not need.
 	text := []byte(pkg.Manifest)
 	if !pkg.Inferred || pkg.Manifest == "" {
-		fetched, err := e.fetcher(opts.InstallOptions).Fetch(ctx, r, "", ref.Manifest)
+		fetched, err := e.Fetcher(opts.Options).Fetch(ctx, r, "", ref.Manifest)
 		if err != nil {
 			return "", "", resolve.Release{}, err
 		}
@@ -203,14 +203,14 @@ func (e env) newestOf(
 		source = *m.Artifacts[i].Version
 	}
 
-	latest, err := e.resolver(opts.InstallOptions).Pick(ctx, source, "")
+	latest, err := e.Resolver(opts.Options).Pick(ctx, source, "")
 	if err != nil {
 		return "", "", resolve.Release{}, err
 	}
 
 	// When every version it allows waits for age, or the lock holds a newer one,
 	// update keeps the locked one.
-	newest, waiting, err := e.resolverAged(opts.InstallOptions, age).PickWaiting(ctx, source, want)
+	newest, waiting, err := e.ResolverAged(opts.Options, age).PickWaiting(ctx, source, want)
 	if waiting.Version != "" && (errors.Is(err, resolve.ErrTooNew) ||
 		err == nil && resolve.Compare(pkg.Version, newest.Version) > 0) {
 		newest, err = resolve.Release{Version: pkg.Version}, nil

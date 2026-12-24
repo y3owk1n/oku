@@ -26,7 +26,7 @@ func (e env) newAllow() (*trust.Allow, []string, error) {
 	var tracked []string
 
 	for _, path := range paths {
-		if gitTracks(e.project, path) {
+		if gitTracks(e.Project, path) {
 			tracked = append(tracked, path)
 		} else {
 			allow.Untracked = append(allow.Untracked, trust.Untracked{Path: path, ModTime: modTime(path)})
@@ -43,7 +43,7 @@ func (e env) newAllow() (*trust.Allow, []string, error) {
 // new to the allow, or that git did not track and that changed since. The
 // allow keeps a file that git does not track, with its new time.
 func (e env) allowHolds(allowed *trust.Allowed) (bool, error) {
-	allow, ok := allowed.Get(e.project)
+	allow, ok := allowed.Get(e.Project)
 	if !ok {
 		return false, nil
 	}
@@ -61,13 +61,13 @@ func (e env) allowHolds(allowed *trust.Allowed) (bool, error) {
 		i := slices.IndexFunc(allow.Untracked, func(u trust.Untracked) bool { return u.Path == path })
 
 		switch {
-		case i < 0 && gitTracks(e.project, path):
+		case i < 0 && gitTracks(e.Project, path):
 			tracked = append(tracked, path)
 		case i < 0:
 			allow.Untracked = append(allow.Untracked, trust.Untracked{Path: path, ModTime: modTime(path)})
 			changed = true
 		case modTime(path) == allow.Untracked[i].ModTime:
-		case gitTracks(e.project, path):
+		case gitTracks(e.Project, path):
 			tracked = append(tracked, path)
 		default:
 			allow.Untracked[i].ModTime = modTime(path)
@@ -78,7 +78,7 @@ func (e env) allowHolds(allowed *trust.Allowed) (bool, error) {
 	holds := allowDigest(listed, tracked) == allow.ListSHA256
 	if holds && changed {
 		// Saving the new time only spares git the next time, so a failure is fine.
-		_ = allowed.Set(e.project, &allow)
+		_ = allowed.Set(e.Project, &allow)
 	}
 
 	return holds, nil
@@ -88,17 +88,17 @@ func (e env) allowHolds(allowed *trust.Allowed) (bool, error) {
 // the other files the hook may read: every overlay, whatever OKU_ENV names,
 // and the .env files of the list and of each overlay.
 func (e env) envFilesOfList() ([]byte, []string, error) {
-	listed, err := os.ReadFile(e.listPath())
+	listed, err := os.ReadFile(e.ListPath())
 	if err != nil {
 		return nil, nil, err
 	}
 
-	l, err := list.Parse(listed, e.listPath())
+	l, err := list.Parse(listed, e.ListPath())
 	if err != nil {
 		return nil, nil, err
 	}
 
-	overlays, err := filepath.Glob(filepath.Join(e.project, "oku.*.toml"))
+	overlays, err := filepath.Glob(filepath.Join(e.Project, "oku.*.toml"))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -107,7 +107,7 @@ func (e env) envFilesOfList() ([]byte, []string, error) {
 
 	add := func(files []list.EnvFile) {
 		for _, f := range files {
-			if path := f.Abs(e.project); !slices.Contains(paths, path) {
+			if path := f.Abs(e.Project); !slices.Contains(paths, path) {
 				paths = append(paths, path)
 			}
 		}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/y3owk1n/oku/internal/install"
 	"github.com/y3owk1n/oku/internal/lock"
 	"github.com/y3owk1n/oku/internal/platform"
 	"github.com/y3owk1n/oku/internal/profile"
@@ -42,7 +43,7 @@ func newInfoCmd(opts Options) *cobra.Command {
 				)
 			}
 
-			locked, err := lock.Read(e.lockPath())
+			locked, err := lock.Read(e.LockPath())
 			if err != nil {
 				return err
 			}
@@ -84,9 +85,9 @@ func newInfoCmd(opts Options) *cobra.Command {
 				}
 
 				switch strategy {
-				case strategyArtifact:
+				case install.StrategyArtifact:
 					strategy = "from a release download"
-				case strategyBuild:
+				case install.StrategyBuild:
 					strategy = "built from source"
 				}
 			}
@@ -108,7 +109,7 @@ func newInfoCmd(opts Options) *cobra.Command {
 			}
 
 			if at.Verified != "" {
-				verified := verifiedText(at.Verified)
+				verified := install.VerifiedText(at.Verified)
 				if at.Verified == lock.VerifiedFirstUse {
 					verified = s.Warn(verified)
 				}

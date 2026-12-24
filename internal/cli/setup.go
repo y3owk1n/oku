@@ -67,7 +67,7 @@ func runSetup(cmd *cobra.Command, opts Options, yes bool) error {
 	out := cmd.OutOrStdout()
 	root := systemRoot(opts)
 
-	if e.root == root {
+	if e.Root == root {
 		fmt.Fprintf(out, "the store root is already %s\n", root)
 
 		return nil
@@ -93,7 +93,7 @@ func runSetup(cmd *cobra.Command, opts Options, yes bool) error {
 		return fmt.Errorf("create %s: %w", root, err)
 	}
 
-	path := filepath.Join(e.config, source.FileName)
+	path := filepath.Join(e.Config, source.FileName)
 
 	config, err := source.Read(path)
 	if err != nil {

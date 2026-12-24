@@ -100,7 +100,7 @@ as null, and a .env file leaves it out.`,
 				}
 			}
 
-			project := findProject(dir, e.config)
+			project := findProject(dir, e.Config)
 			if wantJSON(cmd) && dotenv {
 				return errors.New("--json and --dotenv print different formats, pick one")
 			}
@@ -274,7 +274,7 @@ func (e env) dirEnv(
 ) (map[string]*string, map[string][]string, bool, []string) {
 	active, why := false, ""
 	if project != "" {
-		e.project = project
+		e.Project = project
 		active, why = e.projectActive()
 	}
 
@@ -354,7 +354,7 @@ func (e env) projectActive() (bool, string) {
 	if !holds {
 		return false, fmt.Sprintf(
 			"%s is not allowed, run `oku allow` to use its programs here",
-			e.listPath(),
+			e.ListPath(),
 		)
 	}
 
@@ -370,7 +370,7 @@ func (e env) projectActive() (bool, string) {
 // no lock and needs none.
 func (e env) projectUnsynced() string {
 	snapshot := e.profile().LockSnapshotOfCurrent()
-	locked, err := os.ReadFile(e.lockPath())
+	locked, err := os.ReadFile(e.LockPath())
 
 	switch {
 	case err == nil && bytes.Equal(locked, snapshot):
@@ -380,7 +380,7 @@ func (e env) projectUnsynced() string {
 	}
 
 	if errors.Is(err, fs.ErrNotExist) {
-		if l, err := list.Read(e.listPath()); err == nil && len(l.Packages) == 0 && len(l.Include) == 0 {
+		if l, err := list.Read(e.ListPath()); err == nil && len(l.Packages) == 0 && len(l.Include) == 0 {
 			return ""
 		}
 	}
@@ -437,8 +437,8 @@ func setAllowed(cmd *cobra.Command, opts Options, args []string, allow bool) err
 		return err
 	}
 
-	e.project = findProject(dir, e.config)
-	if e.project == "" {
+	e.Project = findProject(dir, e.Config)
+	if e.Project == "" {
 		return fmt.Errorf("no oku.toml in %s or above it", dir)
 	}
 
@@ -448,11 +448,11 @@ func setAllowed(cmd *cobra.Command, opts Options, args []string, allow bool) err
 	}
 
 	if !allow {
-		if err := allowed.Set(e.project, nil); err != nil {
+		if err := allowed.Set(e.Project, nil); err != nil {
 			return err
 		}
 
-		removed(cmd.OutOrStdout(), "denied %s", e.project)
+		removed(cmd.OutOrStdout(), "denied %s", e.Project)
 
 		return nil
 	}
@@ -462,11 +462,11 @@ func setAllowed(cmd *cobra.Command, opts Options, args []string, allow bool) err
 		return err
 	}
 
-	if err := allowed.Set(e.project, record); err != nil {
+	if err := allowed.Set(e.Project, record); err != nil {
 		return err
 	}
 
-	finished(cmd.OutOrStdout(), "allowed %s", e.project)
+	finished(cmd.OutOrStdout(), "allowed %s", e.Project)
 
 	origins, err := e.untrusted()
 	if err != nil {

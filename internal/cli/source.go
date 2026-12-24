@@ -36,7 +36,7 @@ with no sources.`,
 				return err
 			}
 
-			config, err := source.Read(e.configPath())
+			config, err := source.Read(e.ConfigPath())
 			if err != nil {
 				return err
 			}
@@ -45,7 +45,7 @@ with no sources.`,
 				return err
 			}
 
-			if err := config.Write(e.configPath()); err != nil {
+			if err := config.Write(e.ConfigPath()); err != nil {
 				return err
 			}
 
@@ -67,7 +67,7 @@ with no sources.`,
 				return err
 			}
 
-			config, err := source.Read(e.configPath())
+			config, err := source.Read(e.ConfigPath())
 			if err != nil {
 				return err
 			}
@@ -78,7 +78,7 @@ with no sources.`,
 
 			delete(config.Sources, args[0])
 
-			if err := config.Write(e.configPath()); err != nil {
+			if err := config.Write(e.ConfigPath()); err != nil {
 				return err
 			}
 
@@ -99,7 +99,7 @@ with no sources.`,
 				return err
 			}
 
-			config, err := source.Read(e.configPath())
+			config, err := source.Read(e.ConfigPath())
 			if err != nil {
 				return err
 			}
@@ -152,7 +152,7 @@ func newSearchCmd(opts Options) *cobra.Command {
 				return err
 			}
 
-			config, err := source.Read(e.configPath())
+			config, err := source.Read(e.ConfigPath())
 			if err != nil {
 				return err
 			}
@@ -164,7 +164,7 @@ func newSearchCmd(opts Options) *cobra.Command {
 			}
 
 			term := strings.ToLower(args[0])
-			fetcher := e.fetcher(opts.InstallOptions)
+			fetcher := e.Fetcher(opts.Options)
 			out := cmd.OutOrStdout()
 			s := ui.For(out)
 			tab := s.Table("ref", "description")

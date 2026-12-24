@@ -31,7 +31,7 @@ func editConfig(change func(*source.Config) error) error {
 		return err
 	}
 
-	config, err := source.Read(e.configPath())
+	config, err := source.Read(e.ConfigPath())
 	if err != nil {
 		return err
 	}
@@ -40,7 +40,7 @@ func editConfig(change func(*source.Config) error) error {
 		return err
 	}
 
-	return config.Write(e.configPath())
+	return config.Write(e.ConfigPath())
 }
 
 func newCacheCmd() *cobra.Command {
@@ -134,7 +134,7 @@ an entry only when a key from "oku key trust" signed it.`,
 					return err
 				}
 
-				config, err := source.Read(e.configPath())
+				config, err := source.Read(e.ConfigPath())
 				if err != nil {
 					return err
 				}
@@ -191,7 +191,7 @@ func runPush(cmd *cobra.Command, dir string, names []string) error {
 		return err
 	}
 
-	keyPath := filepath.Join(e.config, signingKeyFile)
+	keyPath := filepath.Join(e.Config, signingKeyFile)
 
 	key, err := readSigningKey(keyPath)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -243,7 +243,7 @@ func runPush(cmd *cobra.Command, dir string, names []string) error {
 		}
 
 		done := status.Start(cmd.Context(), "packing %s", filepath.Base(path))
-		err = e.store().Pack(path, dir, key)
+		err = e.Store().Pack(path, dir, key)
 
 		done()
 
@@ -289,7 +289,7 @@ func newKeyCmd() *cobra.Command {
 					return err
 				}
 
-				path := filepath.Join(e.config, signingKeyFile)
+				path := filepath.Join(e.Config, signingKeyFile)
 				if _, err := os.Stat(path); err == nil {
 					return fmt.Errorf(
 						"%s already exists, delete it first to replace your key",
@@ -307,7 +307,7 @@ func newKeyCmd() *cobra.Command {
 					return err
 				}
 
-				if err := os.MkdirAll(e.config, 0o755); err != nil {
+				if err := os.MkdirAll(e.Config, 0o755); err != nil {
 					return err
 				}
 
@@ -381,11 +381,11 @@ func newKeyCmd() *cobra.Command {
 				out := cmd.OutOrStdout()
 				yours := ""
 
-				if key, err := readSigningKey(filepath.Join(e.config, signingKeyFile)); err == nil {
+				if key, err := readSigningKey(filepath.Join(e.Config, signingKeyFile)); err == nil {
 					yours = key.Public().(minisign.PublicKey).String()
 				}
 
-				config, err := source.Read(e.configPath())
+				config, err := source.Read(e.ConfigPath())
 				if err != nil {
 					return err
 				}

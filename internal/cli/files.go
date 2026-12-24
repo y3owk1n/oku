@@ -45,7 +45,7 @@ func (e env) locations() (map[string]string, error) {
 
 	// e.config is "<config home>/oku", and e.data likewise.
 	vars := map[string]string{
-		"home": home, "config": filepath.Dir(e.config), "data": filepath.Dir(e.data),
+		"home": home, "config": filepath.Dir(e.Config), "data": filepath.Dir(e.data),
 	}
 
 	if runtime.GOOS == "windows" {
@@ -400,8 +400,8 @@ func (e env) placeTrees(
 		name := path.Base(repo.Location) + "-" + remote.got.Commit[:min(12, len(remote.got.Commit))] +
 			"-" + hex.EncodeToString(sum[:])[:16]
 
-		dir, err := e.store().Tree(name, func() ([]byte, int, error) {
-			return e.fetcher(opts.InstallOptions).Archive(ctx, remote.ref, remote.got.Commit)
+		dir, err := e.Store().Tree(name, func() ([]byte, int, error) {
+			return e.Fetcher(opts.Options).Archive(ctx, remote.ref, remote.got.Commit)
 		})
 		if err != nil {
 			return "", err

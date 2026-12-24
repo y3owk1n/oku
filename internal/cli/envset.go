@@ -130,13 +130,13 @@ func (e env) wantedEnv(
 	var hints []string
 
 	want.packages(e.globalProfile())
-	hints = append(hints, want.list(filepath.Join(e.config, list.FileName), list.Read, base)...)
+	hints = append(hints, want.list(filepath.Join(e.Config, list.FileName), list.Read, base)...)
 
 	if project != "" && active {
-		e.project = project
+		e.Project = project
 		want.prepend["PATH"] = append([]string{e.profile().BinDir()}, want.prepend["PATH"]...)
 		want.packages(e.profile())
-		hints = append(hints, want.list(e.listPath(), list.Read, base)...)
+		hints = append(hints, want.list(e.ListPath(), list.Read, base)...)
 
 		overlays, err := overlaysOf(project, base)
 		if err != nil {
@@ -327,7 +327,7 @@ func (e env) execEnviron() ([]string, string, error) {
 		return strings.Join([]string{e.globalProfile().BinDir(), value}, string(os.PathListSeparator)), true
 	}
 
-	want, problems := e.wantedEnv(e.project, e.project != "", true, base)
+	want, problems := e.wantedEnv(e.Project, e.Project != "", true, base)
 	if len(problems) > 0 {
 		return nil, "", errors.New(strings.Join(problems, "\n"))
 	}
@@ -361,8 +361,8 @@ func (e env) execEnviron() ([]string, string, error) {
 		}
 	}
 
-	if e.project != "" {
-		environ = append(environ, shellhook.Project+"="+e.project)
+	if e.Project != "" {
+		environ = append(environ, shellhook.Project+"="+e.Project)
 	}
 
 	return environ, *final["PATH"], nil

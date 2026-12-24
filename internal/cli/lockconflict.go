@@ -22,13 +22,13 @@ import (
 // merge of its two sides. It returns what the lists held before, so a dry run
 // or a failed sync puts the conflicts back, and nil when the lock has none.
 func (e env) mergeConflict(cmd *cobra.Command) (*adoption, error) {
-	conflict, err := readConflict(cmd.Context(), e.lockPath())
+	conflict, err := readConflict(cmd.Context(), e.LockPath())
 	if conflict == nil || err != nil {
 		return nil, err
 	}
 
 	if locked, _ := cmd.Flags().GetBool(lockedFlag); locked {
-		return nil, fmt.Errorf("%s has git merge conflicts, and --locked keeps oku from merging them", e.lockPath())
+		return nil, fmt.Errorf("%s has git merge conflicts, and --locked keeps oku from merging them", e.LockPath())
 	}
 
 	before, err := e.readSavedLists()
@@ -37,7 +37,7 @@ func (e env) mergeConflict(cmd *cobra.Command) (*adoption, error) {
 	}
 
 	merged, notes := mergeLocks(conflict)
-	if err := merged.Write(e.lockPath()); err != nil {
+	if err := merged.Write(e.LockPath()); err != nil {
 		return nil, err
 	}
 
@@ -45,7 +45,7 @@ func (e env) mergeConflict(cmd *cobra.Command) (*adoption, error) {
 	s := ui.For(w)
 
 	fmt.Fprintf(w, "%s has git merge conflicts, so oku merged %s and %s, and the sync checks the result\n",
-		s.Home(e.lockPath()), conflict.oursName, conflict.theirsName)
+		s.Home(e.LockPath()), conflict.oursName, conflict.theirsName)
 
 	for _, note := range notes {
 		fmt.Fprintln(w, "  "+note)

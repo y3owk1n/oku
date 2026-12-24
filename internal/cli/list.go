@@ -45,7 +45,7 @@ func newListCmd(opts Options) *cobra.Command {
 
 			// The profile is what the last sync made, and a list that no longer
 			// parses would keep the next sync from changing it.
-			if _, err := list.Read(e.listPath()); err != nil {
+			if _, err := list.Read(e.ListPath()); err != nil {
 				warn(cmd.ErrOrStderr(), "%v", err)
 			}
 
@@ -110,8 +110,8 @@ func newListCmd(opts Options) *cobra.Command {
 				}
 
 				where := "the global list"
-				if e.project != "" {
-					where = "the project " + s.Home(e.project)
+				if e.Project != "" {
+					where = "the project " + s.Home(e.Project)
 				}
 
 				fmt.Fprintln(out, s.Dim(count(len(pkgs), "package")+" in "+where))
@@ -262,7 +262,7 @@ func (e env) listSettings(cmd *cobra.Command, opts Options) error {
 
 // mergedList reads the list with its includes at the commits oku.lock pins.
 func (e env) mergedList(cmd *cobra.Command, opts Options) (merged, error) {
-	locked, err := lock.Read(e.lockPath())
+	locked, err := lock.Read(e.LockPath())
 	if err != nil {
 		return merged{}, err
 	}
