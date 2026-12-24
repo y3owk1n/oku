@@ -16,12 +16,26 @@ import (
 // listReviewer shows what changed in an included list since oku.lock pinned
 // it, and asks before update takes it. A list can place files and change
 // settings, so its author's later edits need the user's yes as much as the
-// first include did. yes takes the change without asking, and without a
+// first include did. The same goes for the files that the list places. yes takes the change without asking, and without a
 // terminal oku refuses.
 func (e env) listReviewer(cmd *cobra.Command, opts Options, yes bool) listReview {
-	return func(r ref.Ref, before, after []byte) error {
+	return func(r ref.Ref, change listChange) error {
 		if yes {
-			printf(cmd.ErrOrStderr(), "--yes took the changed included list %s\n", r)
+			if change.text {
+				printf(cmd.ErrOrStderr(), "--yes took the changed included list %s\n", r)
+			}
+
+			if len(change.files) > 0 {
+				names := make([]string, 0, len(change.files))
+				for _, f := range change.files {
+					names = append(names, ui.Line(f.path))
+				}
+
+				printf(
+					cmd.ErrOrStderr(), "--yes took the changed files of the included list %s: %s\n",
+					r, strings.Join(names, ", "),
+				)
+			}
 
 			return nil
 		}
@@ -29,8 +43,20 @@ func (e env) listReviewer(cmd *cobra.Command, opts Options, yes bool) listReview
 		defer status.Pause(cmd.Context())()
 
 		terminal := cmd.ErrOrStderr()
-		printf(terminal, "the included list %s changed since oku.lock was written:\n", r)
-		writeListDiff(terminal, before, after)
+
+		if change.text {
+			printf(terminal, "the included list %s changed since oku.lock was written:\n", r)
+			writeListDiff(terminal, change.before, change.after)
+		}
+
+		if len(change.files) > 0 {
+			printf(terminal, "files of the included list %s changed since oku.lock was written:\n", r)
+
+			for _, f := range change.files {
+				printf(terminal, "  %s %s\n", ui.Line(f.path), f.what)
+				writeDiff(terminal, f.lines)
+			}
+		}
 
 		if !interactive(cmd, opts) {
 			return fmt.Errorf(

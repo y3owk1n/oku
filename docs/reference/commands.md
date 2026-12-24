@@ -263,7 +263,8 @@ checksum when the manifest states one.
   are installed and packages they lost are dropped. With names, includes stay
   pinned, so it never adds or drops packages.
 - When an included list from a repo or a URL changed since `oku.lock` pinned
-  it, oku shows the lines that changed and asks before it takes them. See
+  it, or a file that it places changed, oku shows the lines that changed and
+  asks before it takes them. See
   [Changed included lists](security.md#changed-included-lists).
 - A name that is in neither `oku.toml` nor its includes fails.
 - `oku update` is the only command that accepts a changed manifest or

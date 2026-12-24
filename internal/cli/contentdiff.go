@@ -1,11 +1,14 @@
 package cli
 
 import (
+	"fmt"
+	"io"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/y3owk1n/oku/internal/profile"
+	"github.com/y3owk1n/oku/internal/ui"
 )
 
 const (
@@ -77,6 +80,24 @@ func masked(text []byte) string {
 
 		return "{{secret}}"
 	})
+}
+
+// writeDiff prints the lines of a textDiff.
+func writeDiff(w io.Writer, lines []string) {
+	s := ui.For(w)
+
+	for _, line := range lines {
+		style := s.Dim
+
+		switch line[0] {
+		case '+':
+			style = s.Good
+		case '-':
+			style = s.Bad
+		}
+
+		fmt.Fprintln(w, style("    "+ui.Clean(line)))
+	}
 }
 
 // textDiff returns the lines that change from a to b, each after "+" or "-",
