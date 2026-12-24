@@ -651,7 +651,7 @@ data = true
 }
 Set-Content (Join-Path $msiProject 'oku.toml') ("[packages]`n" + ($msiRefs -join "`n") + "`n")
 Set-Location $msiProject
-Oku sync
+Oku sync --yes
 Set-Location $root
 Check 'B288: two .msi downloads unpack in one sync' {
     (Get-Content (Join-Path $msiProject 'oku.lock') -Raw) -match "msi-a[\s\S]*msi-b"
