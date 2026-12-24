@@ -2456,7 +2456,10 @@ func localGit(url string) bool {
 		return true
 	}
 
-	return !strings.Contains(url, ":")
+	// Git reads a colon after a slash as part of a path.
+	before, _, colon := strings.Cut(url, ":")
+
+	return !colon || strings.Contains(before, "/")
 }
 
 // DownloadURLs returns each URL that m names for a download, its checks and the
@@ -2557,12 +2560,17 @@ func localURLs(r ref.Ref, m *manifest.Manifest, project string) error {
 	for _, repo := range GitRepos(m) {
 		git := *repo
 
+		host, err := netpolicy.GitHost(git)
+		if err != nil {
+			return fmt.Errorf("%s names the repo %s: %w", r, git, err)
+		}
+
 		switch local := localGit(git); {
 		case local && inProject && !within(project, gitPath(git, r.Location)):
 			return fmt.Errorf("%s names the repo %s, and a manifest in a project may name only a repo in the project", r, git)
 		case local && !inProject:
 			return fmt.Errorf("%s names the repo %s, and only a manifest on this machine may name a local repo", r, git)
-		case !local && !served && netpolicy.Local(netpolicy.GitHost(git)):
+		case !local && !served && netpolicy.Local(host):
 			return fmt.Errorf("%s names the repo %s, and only a manifest on this machine may name a URL of this machine", r, git)
 		}
 	}

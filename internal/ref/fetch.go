@@ -433,11 +433,16 @@ func (f *Fetcher) Archive(ctx context.Context, r Ref, commit string) ([]byte, in
 			return nil, 0, err
 		}
 
-		cmd := exec.CommandContext(ctx, "git", "-C", dir, "archive", "--format=tar.gz", "HEAD")
+		cmd := gitcmd.SourceCommand(ctx, r.Location, "-C", dir, "archive", "--format=tar.gz", "HEAD")
 
 		data, err := cmd.Output()
 		if err != nil {
-			return nil, 0, fmt.Errorf("%s: git archive: %w", r, err)
+			var stderr string
+			if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+				stderr = ": " + strings.TrimSpace(string(exit.Stderr))
+			}
+
+			return nil, 0, fmt.Errorf("%s: git archive: %w%s", r, err, stderr)
 		}
 
 		return data, 0, nil
