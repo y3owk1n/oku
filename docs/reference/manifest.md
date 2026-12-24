@@ -24,6 +24,20 @@ line, so a misspelt key such as `sha_256` or `[artifact.matchh]` shows. A key it
 reads those entries itself. `oku manifest lint` knows the whole schema and
 reports every unknown key as an error.
 
+## Check it in your editor
+
+Each release has a JSON Schema for manifests. Put this comment on the first
+line of the manifest, and an editor that reads it suggests keys and marks
+mistakes as you type:
+
+```toml
+#:schema https://github.com/y3owk1n/oku/releases/latest/download/oku.pkg.schema.json
+```
+
+[oku.toml](oku-toml.md#check-it-in-your-editor) lists the tools that read it.
+`oku manifest lint` checks more than the schema, such as template variables and
+which keys go together.
+
 ## Example
 
 ```toml

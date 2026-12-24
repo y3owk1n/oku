@@ -75,6 +75,10 @@ The number in brackets is the build step in `prd/product.md`.
   fixtures are shell scripts, so the suite skips them on Windows, where the
   live script covers the same ground.
 
+A new key of `oku.toml` or of a manifest also goes into its JSON Schema in
+`schema/`, with a description. A test there checks that the schema accepts every
+TOML example in the docs that oku accepts. Every release holds both schemas.
+
 `prd/decisions.md` records why oku works the way it does. Add a decision when a
 change picks one way over another that a reader could question.
 

@@ -58,6 +58,26 @@ changes nothing, so a misspelt
 `[lock]`, `[runtimes]`, `[env]`, `[host]`, `[files]` and `[secrets]` reject a key
 they do not know too.
 
+### Check it in your editor
+
+Each release has a JSON Schema for `oku.toml`. An editor that reads it suggests
+keys, shows what each one does, and marks a misspelt key or a wrong value as
+you type. Put this comment on the first line of the file:
+
+```toml
+#:schema https://github.com/y3owk1n/oku/releases/latest/download/oku.schema.json
+```
+
+- [Taplo](https://taplo.tamasfe.dev) and [Tombi](https://tombi-toml.github.io/tombi/)
+  read the comment, in the editor and on the command line. The Even Better TOML
+  extension of VS Code uses Taplo.
+- oku ignores the comment, and `oku add` and `oku remove` keep it.
+- The schema also fits `oku.<env>.toml` and `oku.local.toml`, where oku takes
+  `[env]` alone.
+- oku checks more than the schema does, such as whether a file or a variable
+  exists. `oku sync --dry-run` shows what it finds.
+- A [manifest](manifest.md#check-it-in-your-editor) has a schema of its own.
+
 ### How oku edits the file
 
 - `oku add` and `oku remove` edit `[packages]` as text. Your comments, the

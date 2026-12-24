@@ -1,0 +1,422 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/y3owk1n/oku/releases/latest/download/oku.pkg.schema.json",
+  "title": "oku manifest",
+  "description": "How to install one package, such as the oku.pkg.toml of a repo.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["package"],
+  "anyOf": [{ "required": ["version"] }, { "required": ["artifact"] }],
+  "properties": {
+    "package": {
+      "description": "The name and the facts that oku search shows.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/definitions/name" },
+        "description": { "description": "One line. oku search matches it.", "type": "string" },
+        "homepage": { "description": "A URL.", "type": "string" },
+        "license": { "description": "An SPDX identifier.", "type": "string" },
+        "relocatable": { "description": "The built files hold no store path, so a build cache can offer them to any store root.", "type": "boolean" },
+        "signing_key": { "description": "Your minisign or cosign public key. oku then checks every artifact against it.", "type": "string" },
+        "signer_workflow": {
+          "description": "The GitHub Actions workflow that signs the releases with Sigstore, as owner/repo/.github/workflows/<file>.",
+          "type": "string",
+          "pattern": "^([A-Za-z0-9-]+/[A-Za-z0-9._-]+/\\.github/workflows/[^/@]+\\.ya?ml)?$"
+        },
+        "attestations": { "description": "Check each artifact against the GitHub attestations that signer_workflow made of it.", "type": "boolean" }
+      }
+    },
+    "version": {
+      "description": "One fixed version, or where oku finds versions.",
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [{ "required": ["value"] }, { "required": ["from"] }],
+      "properties": {
+        "value": { "description": "The one version this manifest installs.", "type": "string" },
+        "from": {
+          "description": "Where versions come from.",
+          "enum": [
+            "github-releases", "gitea-releases", "gitlab-releases", "git-tags", "git-branch",
+            "npm", "pypi", "go", "crates", "redirect", "page", "sparkle"
+          ]
+        },
+        "repo": { "description": "What from reads: owner/repo, a package name, or a URL.", "type": "string" },
+        "strip_prefix": { "description": "Text cut off the front of a tag to get the version, such as \"v\".", "type": "string" },
+        "tag": { "description": "One tag that upstream moves, such as \"nightly\". For releases only.", "type": "string" },
+        "latest": { "description": "Take the release that the forge marks as latest. For releases only.", "type": "boolean" },
+        "branch": { "description": "The branch that git-branch follows.", "type": "string" },
+        "regex": { "description": "Finds the version for redirect and page. Its groups are the parts of the version.", "type": "string" },
+        "json": { "description": "Paths into the JSON or the property list that page reads.", "type": "array", "items": { "type": "string" } },
+        "join": { "description": "What joins the parts of the version. The default is \".\".", "enum": [".", "+", "-", "_"] }
+      }
+    },
+    "artifact": {
+      "description": "Prebuilt downloads. oku uses the first one whose match fits the machine.",
+      "type": "array",
+      "items": { "$ref": "#/definitions/artifact" }
+    },
+    "build": {
+      "description": "How to build the package from source.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "needs": { "description": "Tools that must be on PATH, such as cc or make. oku never installs them.", "type": "array", "items": { "type": "string" } },
+        "deps": { "description": "Other oku packages the build uses.", "type": "array", "items": { "$ref": "#/definitions/dep" } },
+        "source": {
+          "description": "Where the code comes from: git and tag, or the url of an archive.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "git": { "description": "The git URL to clone.", "type": "string" },
+            "tag": { "description": "The tag to clone, such as \"{{tag}}\".", "type": "string" },
+            "url": { "description": "The archive to download and unpack.", "type": "string" },
+            "sha256": { "description": "The digest of the archive. Not with sha256_url.", "type": "string" },
+            "sha256_url": { "description": "The URL of a checksum file. Not with sha256.", "type": "string" },
+            "strip": { "description": "How many leading directories to drop when unpacking.", "type": "integer" }
+          }
+        },
+        "when": { "$ref": "#/definitions/when" },
+        "step": {
+          "description": "The steps of the build, in order.",
+          "type": "array",
+          "items": { "$ref": "#/definitions/step" }
+        }
+      }
+    },
+    "runtime": {
+      "description": "What the package needs after it is installed.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "deps": { "description": "Other oku packages that the programs run with.", "type": "array", "items": { "$ref": "#/definitions/dep" } }
+      }
+    },
+    "host": {
+      "description": "What the machine must have that oku does not install.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/definitions/requirement" }
+    },
+    "env": {
+      "description": "Variables the user's shell exports while the package is installed. Values expand {{prefix}} and {{version}}.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+        "not": { "pattern": "^((LD_|DYLD_|OKU_).*|PATH|HOME|SHELL|USER|IFS|ENV|BASH_ENV|PROMPT_COMMAND|PS1)$" }
+      },
+      "additionalProperties": { "type": "string" }
+    },
+    "service": {
+      "description": "Long-running programs and scheduled jobs that the OS service manager can run.",
+      "type": "array",
+      "items": { "$ref": "#/definitions/service" }
+    }
+  },
+  "definitions": {
+    "name": { "description": "Lowercase letters, digits, \".\", \"_\" and \"-\".", "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+    "strings": { "type": "array", "items": { "type": "string" } },
+    "selector": {
+      "description": "The machines this fits. A missing key fits any.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "os": {
+          "description": "darwin, linux or windows. oku accepts every OS that Go knows, and runs on these three.",
+          "enum": [
+            "darwin", "linux", "windows",
+            "aix", "android", "dragonfly", "freebsd", "illumos", "ios", "js", "netbsd", "openbsd", "plan9", "solaris", "wasip1"
+          ]
+        },
+        "arch": {
+          "description": "amd64 or arm64. oku accepts every architecture that Go knows, and runs on these two.",
+          "enum": [
+            "amd64", "arm64",
+            "386", "arm", "loong64", "mips", "mips64", "mips64le", "mipsle", "ppc64", "ppc64le", "riscv64", "s390x", "wasm"
+          ]
+        },
+        "libc": { "description": "Linux only.", "enum": ["glibc", "musl"] }
+      }
+    },
+    "when": {
+      "description": "The machines this applies to. An array matches where any of its tables does.",
+      "anyOf": [
+        { "$ref": "#/definitions/selector" },
+        { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/selector" } }
+      ]
+    },
+    "dep": {
+      "anyOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ref"],
+          "properties": {
+            "ref": { "description": "The package's ref.", "type": "string", "minLength": 1 },
+            "version": { "description": "A constraint, such as \">=3\" or \">=1.2, <2\".", "type": "string" },
+            "when": { "$ref": "#/definitions/when" }
+          }
+        }
+      ]
+    },
+    "bin": {
+      "description": "The programs of the package.",
+      "type": "array",
+      "items": {
+        "anyOf": [
+          { "type": "string" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "anyOf": [{ "required": ["run"] }, { "required": ["path"] }],
+            "properties": {
+              "name": { "$ref": "#/definitions/name" },
+              "run": { "description": "The program that runs, such as \"node\".", "type": "string" },
+              "args": { "description": "What oku passes to run before the user's own arguments.", "type": "array", "items": { "type": "string" } },
+              "path": { "description": "A file of the package to expose under name. Not with run.", "type": "string" }
+            }
+          }
+        ]
+      }
+    },
+    "completions": {
+      "description": "Shell completions: a directory, a file for each shell, or a command that prints them.",
+      "anyOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "bash": { "type": "string" },
+            "zsh": { "type": "string" },
+            "fish": { "type": "string" },
+            "pwsh": { "type": "string" },
+            "powershell": { "description": "The same as pwsh.", "type": "string" },
+            "generate": { "description": "A command that prints the completions of {{shell}}. Not with a file for a shell.", "type": "string" },
+            "name": { "description": "With generate, the program the completions are for. The default is the first of bin.", "type": "string" }
+          }
+        }
+      ]
+    },
+    "app": {
+      "description": "The desktop apps of the package, such as \"Foo.app\".",
+      "type": "array",
+      "items": {
+        "anyOf": [
+          { "type": "string", "minLength": 1 },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path"],
+            "properties": {
+              "path": { "description": "A bundle, a desktop entry, or a program that gets a launcher.", "type": "string", "minLength": 1 },
+              "name": { "description": "The name of the launcher. Not for a bundle.", "type": "string" },
+              "icon": { "description": "The icon of the launcher. Not for a bundle.", "type": "string" }
+            }
+          }
+        ]
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url"],
+      "anyOf": [
+        { "required": ["bin"] },
+        { "required": ["lib"] },
+        { "required": ["include"] },
+        { "required": ["share"] },
+        { "required": ["man"] },
+        { "required": ["completions"] },
+        { "required": ["app"] },
+        { "required": ["font"] },
+        { "required": ["data"] }
+      ],
+      "properties": {
+        "match": { "$ref": "#/definitions/selector" },
+        "url": { "description": "Where the download is. Expands {{version}}, {{tag}}, {{os}}, {{arch}} and {{libc}}.", "type": "string", "minLength": 1 },
+        "sha256": { "description": "The digest of the download, in lowercase hex. Not with sha256_url.", "type": "string", "pattern": "^([0-9a-f]{64})?$" },
+        "sha256_url": { "description": "The URL of a checksum file. Not with sha256.", "type": "string" },
+        "integrity": { "description": "A sha512 digest the way npm publishes it.", "type": "string", "pattern": "^(sha512-[A-Za-z0-9+/]{86}==)?$" },
+        "sigstore_bundle": { "description": "The URL of a Sigstore bundle that signs the download.", "type": "string" },
+        "sha256_url_bundle": { "description": "The URL of a Sigstore bundle that signs the file at sha256_url.", "type": "string" },
+        "sigstore_signature": { "description": "The URL of a cosign signature of the download.", "type": "string" },
+        "sigstore_certificate": { "description": "The URL of the certificate of sigstore_signature.", "type": "string" },
+        "sha256_url_signature": { "description": "The URL of a cosign signature of the file at sha256_url.", "type": "string" },
+        "sha256_url_certificate": { "description": "The URL of the certificate of sha256_url_signature.", "type": "string" },
+        "provenance": { "description": "The URL of the SLSA provenance of the download.", "type": "string" },
+        "version": { "$ref": "#/definitions/artifactVersion" },
+        "strip": { "description": "How many leading directories to drop when unpacking.", "type": "integer", "minimum": 0 },
+        "bin": { "$ref": "#/definitions/bin" },
+        "man": { "description": "Man pages.", "allOf": [{ "$ref": "#/definitions/strings" }] },
+        "completions": { "$ref": "#/definitions/completions" },
+        "lib": { "description": "Files for the package's lib directory.", "allOf": [{ "$ref": "#/definitions/strings" }] },
+        "include": { "description": "Files for the package's include directory.", "allOf": [{ "$ref": "#/definitions/strings" }] },
+        "share": { "description": "Files for the package's share directory.", "allOf": [{ "$ref": "#/definitions/strings" }] },
+        "app": { "$ref": "#/definitions/app" },
+        "font": { "description": "Font files.", "allOf": [{ "$ref": "#/definitions/strings" }] },
+        "data": { "description": "The package only holds files and exposes nothing.", "type": "boolean" }
+      }
+    },
+    "artifactVersion": {
+      "description": "Where this artifact's own version comes from, for a vendor whose platforms are at different versions. Replaces [version].",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from"],
+      "properties": {
+        "from": {
+          "description": "Where versions come from.",
+          "enum": ["github-releases", "gitea-releases", "gitlab-releases", "git-tags", "redirect", "page", "sparkle"]
+        },
+        "repo": { "$ref": "#/properties/version/properties/repo" },
+        "strip_prefix": { "$ref": "#/properties/version/properties/strip_prefix" },
+        "latest": { "$ref": "#/properties/version/properties/latest" },
+        "regex": { "$ref": "#/properties/version/properties/regex" },
+        "json": { "$ref": "#/properties/version/properties/json" },
+        "join": { "$ref": "#/properties/version/properties/join" }
+      }
+    },
+    "step": {
+      "description": "One of run, install, copy, fetch, extract, patch and vendor.",
+      "type": "object",
+      "additionalProperties": false,
+      "oneOf": [
+        { "required": ["run"] },
+        { "required": ["install"] },
+        { "required": ["copy"] },
+        { "required": ["fetch"] },
+        { "required": ["extract"] },
+        { "required": ["patch"] },
+        { "required": ["vendor"] }
+      ],
+      "properties": {
+        "run": { "description": "A command to run in shell.", "type": "string" },
+        "install": {
+          "description": "Copies files from the source directory into the package.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "bin": { "$ref": "#/definitions/bin" },
+            "man": { "description": "Man pages.", "allOf": [{ "$ref": "#/definitions/strings" }] },
+            "completions": { "$ref": "#/definitions/completions" },
+            "lib": { "description": "Files for the package's lib directory.", "allOf": [{ "$ref": "#/definitions/strings" }] },
+            "include": { "description": "Files for the package's include directory.", "allOf": [{ "$ref": "#/definitions/strings" }] },
+            "share": { "description": "Files for the package's share directory.", "allOf": [{ "$ref": "#/definitions/strings" }] },
+            "app": { "$ref": "#/definitions/app" },
+            "font": { "description": "Font files.", "allOf": [{ "$ref": "#/definitions/strings" }] }
+          }
+        },
+        "copy": {
+          "description": "Copies one file into the package.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "from": { "description": "The file, from the source directory.", "type": "string" },
+            "to": { "description": "Where it goes in the package.", "type": "string" }
+          }
+        },
+        "fetch": {
+          "description": "Downloads a file into the source directory. Needs sha256 or sha256_url.",
+          "type": "object",
+          "additionalProperties": false,
+          "anyOf": [{ "required": ["sha256"] }, { "required": ["sha256_url"] }],
+          "properties": {
+            "url": { "description": "Where the file is.", "type": "string" },
+            "sha256": { "description": "The digest of the file. Not with sha256_url.", "type": "string" },
+            "sha256_url": { "description": "The URL of a checksum file. Not with sha256.", "type": "string" },
+            "to": { "description": "Where the file goes in the source directory.", "type": "string" }
+          }
+        },
+        "extract": {
+          "description": "Unpacks an archive that is in the source directory.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "file": { "description": "The archive.", "type": "string" },
+            "to": { "description": "The directory it goes to.", "type": "string" },
+            "strip": { "description": "How many leading directories to drop.", "type": "integer" }
+          }
+        },
+        "patch": {
+          "description": "Applies a unified diff to the source.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file"],
+          "properties": {
+            "file": { "description": "The diff, in the source directory.", "type": "string", "minLength": 1 },
+            "strip": { "description": "How many leading directories to drop from the names in the diff.", "type": "integer" }
+          }
+        },
+        "vendor": { "description": "Downloads the packages of a language, with the network on.", "enum": ["cargo", "go", "npm", "pip"] },
+        "package": { "description": "With vendor, the one package to install from the registry.", "type": "string" },
+        "scripts": { "description": "With vendor = \"npm\" and package, the packages whose install scripts run.", "allOf": [{ "$ref": "#/definitions/strings" }] },
+        "when": { "$ref": "#/definitions/when" },
+        "shell": { "description": "The shell of a run step. The default is sh. A step that can run on Windows needs pwsh or cmd.", "enum": ["sh", "bash", "pwsh", "cmd"] },
+        "env": { "description": "Variables for a run step.", "type": "object", "additionalProperties": { "type": "string" } },
+        "network": { "description": "Give a run step the network.", "type": "boolean" }
+      }
+    },
+    "requirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        { "required": ["command"] },
+        { "required": ["path"] },
+        { "required": ["apt"] },
+        { "required": ["dnf"] },
+        { "required": ["pacman"] },
+        { "required": ["apk"] },
+        { "required": ["zypper"] }
+      ],
+      "properties": {
+        "command": { "description": "A program that must be on PATH.", "type": "string", "minLength": 1 },
+        "path": { "description": "A file that must exist.", "type": "string", "minLength": 1 },
+        "apt": { "$ref": "#/definitions/distroPackage" },
+        "dnf": { "$ref": "#/definitions/distroPackage" },
+        "pacman": { "$ref": "#/definitions/distroPackage" },
+        "apk": { "$ref": "#/definitions/distroPackage" },
+        "zypper": { "$ref": "#/definitions/distroPackage" },
+        "install": { "description": "What to tell the user to run or open to get it.", "type": "string", "minLength": 1 },
+        "when": { "$ref": "#/definitions/when" }
+      }
+    },
+    "distroPackage": {
+      "description": "The name of the package in this package manager.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9/_][A-Za-z0-9/_.+:~@=<>()\\[\\]-]*$"
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "command"],
+      "properties": {
+        "name": { "$ref": "#/definitions/name" },
+        "command": { "description": "A path in the installed package, such as \"bin/food\".", "type": "string", "minLength": 1 },
+        "args": { "description": "Its arguments. They expand {{prefix}}, {{home}}, {{config}} and {{data}}.", "allOf": [{ "$ref": "#/definitions/strings" }] },
+        "env": { "description": "Variables for the service.", "type": "object", "additionalProperties": { "type": "string" } },
+        "restart": { "description": "The default is \"never\".", "enum": ["never", "on-failure", "always"] },
+        "interactive": { "description": "The program draws UI or handles input, so the OS schedules it like an app. Not with schedule.", "type": "boolean" },
+        "schedule": {
+          "description": "Runs the service at set times: every, or at with weekdays.",
+          "type": "object",
+          "additionalProperties": false,
+          "oneOf": [{ "required": ["every"] }, { "required": ["at"] }],
+          "properties": {
+            "every": { "description": "Minutes or hours from \"1m\" to \"24h\", such as \"15m\".", "type": "string", "pattern": "^[0-9]+[mh]$" },
+            "at": { "description": "A local time of day as HH:MM.", "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+            "weekdays": {
+              "description": "With at, the days it runs on.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "enum": ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] }
+            }
+          }
+        },
+        "when": { "$ref": "#/definitions/when" }
+      }
+    }
+  }
+}
