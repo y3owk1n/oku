@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -24,6 +25,23 @@ var Managers = map[string]string{
 	"pacman": "sudo pacman -S",
 	"apk":    "sudo apk add",
 	"zypper": "sudo zypper install",
+}
+
+// packageRe matches the name of a package, or of what a package provides, such
+// as pkgconfig(gl). A name may not start with "-", since rpm has options that
+// run a command. plainRe matches the names that need no quotes in a shell.
+var (
+	packageRe = regexp.MustCompile(`^[A-Za-z0-9/_][A-Za-z0-9/_.+:~@=<>()\[\]-]*$`)
+	plainRe   = regexp.MustCompile(`^[A-Za-z0-9/_.+:@-]+$`)
+)
+
+// checkPackage fails when pkg, which entry names for manager, is no package name.
+func checkPackage(entry, manager, pkg string) error {
+	if !packageRe.MatchString(pkg) {
+		return fmt.Errorf("host.%s.%s is %q, which is not a package name", entry, manager, pkg)
+	}
+
+	return nil
 }
 
 // Requirement is one entry of [host]: something the machine must have.
@@ -87,6 +105,10 @@ func Parse(name string, value any, parseWhen func(any) (platform.When, error)) (
 					"host.%s.%s is not a key of [host], use command, path, apt, dnf, pacman, apk, zypper, install or when",
 					name, key,
 				)
+			}
+
+			if err := checkPackage(name, key, text); err != nil {
+				return Requirement{}, err
 			}
 
 			if r.Packages == nil {
@@ -248,6 +270,13 @@ func (s System) Check(reqs []Requirement) ([]Missing, error) {
 		pkg, named := r.Packages[s.Manager]
 		unchecked := len(r.Packages) > 0 && !named && r.Command == "" && r.Path == ""
 
+		// A generation that an older oku installed may hold any text.
+		if named {
+			if err := checkPackage(r.Name, s.Manager, pkg); err != nil {
+				return nil, err
+			}
+		}
+
 		if named && s.Installed != nil {
 			ok, err := s.Installed(pkg)
 			if err != nil {
@@ -263,6 +292,10 @@ func (s System) Check(reqs []Requirement) ([]Missing, error) {
 
 		fix := r.Install
 		if named {
+			if !plainRe.MatchString(pkg) {
+				pkg = "'" + pkg + "'"
+			}
+
 			fix = Managers[s.Manager] + " " + pkg
 		}
 

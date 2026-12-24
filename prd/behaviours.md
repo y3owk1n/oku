@@ -2047,6 +2047,11 @@ order step in `prd/product.md`.
   the first three and counts the others.
 - B453 [2] With dnf, zypper and pacman, a `[host]` package counts as installed
   when an installed package provides its name.
+- B609 [2] A `[host]` package is the name of a package, or of what one
+  provides, such as `pkgconfig(gl)`. Any other text, such as one that starts
+  with `-`, is an error that names the entry. oku does not ask the package
+  manager about it. The install command that oku prints quotes a name that
+  holds characters a shell reads, such as `(`.
 
 ## Uninstall
 

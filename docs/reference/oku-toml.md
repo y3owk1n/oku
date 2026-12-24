@@ -315,6 +315,9 @@ libgl = { apt = "libgl1", dnf = "mesa-libGL", when = { os = "linux" } }
 - An entry needs a `command`, a `path` or a package, and must pass every check
   it gives.
 - oku maps no package names between distributions. Give each one its own name.
+- A package name starts with a letter, a digit, `/` or `_`. It holds no space,
+  quote or `$`. `pkgconfig(gl)` and `/usr/bin/cc` are package names. oku refuses
+  any other text.
 - On macOS `/usr/bin/cc`, `clang` and `xcrun` exist without the command line
   tools, and running one opens an install dialog. Check a `path` inside
   `/Library/Developer/CommandLineTools` instead of a `command`.
