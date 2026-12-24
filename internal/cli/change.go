@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -8,12 +9,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 	"github.com/spf13/cobra"
 
 	"github.com/y3owk1n/oku/internal/expose"
 	"github.com/y3owk1n/oku/internal/list"
+	"github.com/y3owk1n/oku/internal/lock"
 	"github.com/y3owk1n/oku/internal/profile"
 	"github.com/y3owk1n/oku/internal/status"
 	"github.com/y3owk1n/oku/internal/ui"
@@ -67,6 +70,8 @@ type change struct {
 	before *savedLists
 	// commit edits oku.toml and writes oku.lock.
 	commit func() error
+	// lock is what commit writes to oku.lock, or nil when it leaves the file alone.
+	lock []byte
 	// dryRun stops after the plan and prints what the apply would do.
 	dryRun bool
 	// changes, when set, records whether the dry run found anything to change.
@@ -330,6 +335,13 @@ func (e env) describe(cmd *cobra.Command, c change, plan exposePlan) error {
 		}
 	}
 
+	locked, err := e.lockChanges(c.lock, all)
+	if err != nil {
+		return err
+	}
+
+	all = append(all, locked...)
+
 	if c.changes != nil {
 		*c.changes = len(all) > 0
 	}
@@ -383,9 +395,58 @@ func (e env) describe(cmd *cobra.Command, c change, plan exposePlan) error {
 	return nil
 }
 
+// lockChanges returns how next differs from oku.lock. It skips a package that has
+// a change in all.
+func (e env) lockChanges(next []byte, all []wouldChange) ([]wouldChange, error) {
+	if next == nil {
+		return nil, nil
+	}
+
+	path := e.lockPath()
+
+	before, err := lock.Read(path)
+	if err != nil {
+		return nil, err
+	}
+
+	after, err := lock.ParseFile(next, path)
+	if err != nil {
+		return nil, err
+	}
+
+	var changes []wouldChange
+
+	deltas := lockDeltas(before, after)
+	for _, d := range deltas {
+		// The name of a dep starts with its package.
+		pkg, _, _ := strings.Cut(d.Name, " ")
+		if d.Kind != "list" && slices.ContainsFunc(all, func(w wouldChange) bool { return w.Package == pkg }) {
+			continue
+		}
+
+		changes = append(changes, wouldChange{Would: "change", Kind: "lock", Target: path, Lock: &d})
+	}
+
+	if len(deltas) > 0 {
+		return changes, nil
+	}
+
+	// Some of what a lock holds has no row, such as the check of a download.
+	old, err := before.Bytes(path)
+	if err != nil {
+		return nil, err
+	}
+
+	if !bytes.Equal(old, next) {
+		changes = append(changes, wouldChange{Would: "change", Kind: "lock", Target: path})
+	}
+
+	return changes, nil
+}
+
 // wouldChange is one change a dry run found: a package to install, remove or
-// change, the content of a file, or a link, app, file or setting to write or
-// remove.
+// change, the content of a file, a link, app, file or setting to write or
+// remove, or a change of oku.lock alone.
 type wouldChange struct {
 	Would   string `json:"would"`
 	Package string `json:"package,omitempty"`
@@ -395,11 +456,17 @@ type wouldChange struct {
 	Target  string `json:"target,omitempty"`
 	// Diff is how the text of a file changes, with --diff.
 	Diff []string `json:"diff,omitempty"`
+	// Lock is the row of oku.lock that changes, as "oku diff" gives it.
+	Lock *delta `json:"lock,omitempty"`
 }
 
 // String is the line a dry run prints for w.
 func (w wouldChange) String() string {
 	switch {
+	case w.Lock != nil:
+		return w.Lock.would()
+	case w.Kind == "lock":
+		return "would change " + w.Target
 	case w.Package != "" && w.Would == "install":
 		return fmt.Sprintf("would install %s %s", w.Package, w.To)
 	case w.Package != "" && w.Would == "remove":

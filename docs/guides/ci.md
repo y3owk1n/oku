@@ -143,7 +143,7 @@ with `1` when it fails:
 
 ```sh
 oku outdated --exit-code              # a newer version that oku update takes
-oku sync --dry-run --exit-code        # the machine does not match oku.toml
+oku sync --dry-run --exit-code        # the machine or oku.lock does not match oku.toml
 oku update --dry-run --exit-code      # oku update would change the lock
 oku self update --check --exit-code   # a newer oku
 ```

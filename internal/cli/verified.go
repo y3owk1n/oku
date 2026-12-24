@@ -3,7 +3,6 @@ package cli
 import (
 	"cmp"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -197,18 +196,11 @@ func (req request) lockedCheck(p platform.Platform) string {
 // URL. It returns a note for the package, and one for each dep, that names the
 // platforms where the digest changed.
 func replacedDownloads(was, now lock.Package) []string {
-	var (
-		notes     []string
-		platforms []string
-	)
+	var notes []string
 
-	for _, key := range slices.Sorted(maps.Keys(now.Platforms)) {
-		before, after := was.Platforms[key], now.Platforms[key]
-		if before.SHA256 != "" && after.SHA256 != "" && before.SHA256 != after.SHA256 &&
-			before.URL == after.URL && was.VersionOn(key) == now.VersionOn(key) {
-			platforms = append(platforms, key)
-		}
-	}
+	platforms := slices.DeleteFunc(newChecksums(was, now), func(key string) bool {
+		return was.Platforms[key].URL != now.Platforms[key].URL
+	})
 
 	if len(platforms) > 0 {
 		notes = append(notes, fmt.Sprintf(

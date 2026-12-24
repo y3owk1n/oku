@@ -129,7 +129,8 @@ func generationDeltas(from, to profile.Generation) []delta {
 // lockDeltas returns what differs from one lock to another: the included lists,
 // then each package with its deps. When a package's version moved on some
 // platforms and not others, each of those platforms gets a row. A package whose
-// pins changed at the same version reads "repinned".
+// pins changed at the same version reads "repinned", with the platforms whose
+// checksum changed.
 func lockDeltas(from, to *lock.Lock) []delta {
 	var deltas []delta
 
@@ -199,57 +200,130 @@ func packageDeltas(was, now lock.Package) []delta {
 		}
 	}
 
+	if sums := newChecksums(was, now); len(sums) > 0 {
+		row.Before, row.After = was.VersionOn(sums[0]), now.VersionOn(sums[0])
+		row.Note = repinned(sums)
+
+		return append(deltas, row)
+	}
+
 	if len(deltas) == 0 && (was.ManifestSHA256 != now.ManifestSHA256 || was.Commit != now.Commit ||
 		was.TagCommit != now.TagCommit || !reflect.DeepEqual(was.Platforms, now.Platforms)) {
-		row.Note = "repinned"
+		row.Note = repinned(nil)
 		deltas = append(deltas, row)
 	}
 
 	return deltas
 }
 
-// depDeltas returns how the deps that the package name pins changed, by ref.
-// A dep that a manifest lists for each platform may pin several versions.
-func depDeltas(name string, from, to []lock.Package) []delta {
-	versions := func(deps []lock.Package) map[string]string {
-		byRef := map[string][]string{}
-
-		for _, dep := range deps {
-			if !slices.Contains(byRef[dep.Ref], dep.Version) {
-				byRef[dep.Ref] = append(byRef[dep.Ref], dep.Version)
-			}
-		}
-
-		joined := map[string]string{}
-		for ref, list := range byRef {
-			slices.Sort(list)
-			joined[ref] = strings.Join(list, ", ")
-		}
-
-		return joined
+// repinned is the note for new pins at the same version. sums are the platforms
+// whose checksum changed.
+func repinned(sums []string) string {
+	if len(sums) == 0 {
+		return "repinned"
 	}
 
-	before, after := versions(from), versions(to)
+	return "repinned, new checksum on " + strings.Join(sums, ", ")
+}
+
+// newChecksums returns the platforms where was and now pin the same version of a
+// package with another checksum.
+func newChecksums(was, now lock.Package) []string {
+	var keys []string
+
+	for _, key := range slices.Sorted(maps.Keys(now.Platforms)) {
+		before, after := was.Platforms[key].SHA256, now.Platforms[key].SHA256
+		if before != "" && after != "" && before != after && was.VersionOn(key) == now.VersionOn(key) {
+			keys = append(keys, key)
+		}
+	}
+
+	return keys
+}
+
+// depPins is what the deps of one package pin for one ref.
+type depPins struct {
+	versions []string
+	// sums holds a checksum for each version and platform.
+	sums map[[2]string]string
+}
+
+// pinsByRef returns what deps, and the deps of those deps, pin for each ref. A
+// ref may have several versions, one for each platform or for each dep that
+// needs it.
+func pinsByRef(deps []lock.Package) map[string]depPins {
+	found := map[string]depPins{}
+
+	var visit func([]lock.Package)
+
+	visit = func(deps []lock.Package) {
+		for _, dep := range deps {
+			pins, ok := found[dep.Ref]
+			if !ok {
+				pins.sums = map[[2]string]string{}
+			}
+
+			if !slices.Contains(pins.versions, dep.Version) {
+				pins.versions = append(pins.versions, dep.Version)
+				slices.Sort(pins.versions)
+			}
+
+			for key, at := range dep.Platforms {
+				pins.sums[[2]string{dep.VersionOn(key), key}] = at.SHA256
+			}
+
+			found[dep.Ref] = pins
+
+			visit(dep.Deps)
+		}
+	}
+
+	visit(deps)
+
+	return found
+}
+
+// depDeltas returns how the deps of the package name changed, with one row for
+// each ref.
+func depDeltas(name string, from, to []lock.Package) []delta {
+	before, after := pinsByRef(from), pinsByRef(to)
 
 	var deltas []delta
 
 	for _, ref := range slices.Sorted(maps.Keys(before)) {
 		if _, ok := after[ref]; !ok {
-			deltas = append(deltas, delta{Kind: "dep", Name: name + " " + ref, Change: wasRemoved, Before: before[ref]})
+			deltas = append(deltas, delta{
+				Kind: "dep", Name: name + " " + ref, Change: wasRemoved, Before: strings.Join(before[ref].versions, ", "),
+			})
 		}
 	}
 
 	for _, ref := range slices.Sorted(maps.Keys(after)) {
 		was, ok := before[ref]
+		now := after[ref]
+		d := delta{Kind: "dep", Name: name + " " + ref, Change: wasAdded, After: strings.Join(now.versions, ", ")}
 
-		switch {
-		case !ok:
-			deltas = append(deltas, delta{Kind: "dep", Name: name + " " + ref, Change: wasAdded, After: after[ref]})
-		case was != after[ref]:
-			deltas = append(deltas, delta{
-				Kind: "dep", Name: name + " " + ref, Change: wasChanged, Before: was, After: after[ref],
-			})
+		if ok {
+			var sums []string
+
+			for at, sum := range now.sums {
+				if old := was.sums[at]; old != "" && sum != "" && old != sum && !slices.Contains(sums, at[1]) {
+					sums = append(sums, at[1])
+				}
+			}
+
+			d.Change, d.Before = wasChanged, strings.Join(was.versions, ", ")
+
+			switch {
+			case len(sums) > 0:
+				slices.Sort(sums)
+				d.Note = repinned(sums)
+			case d.Before == d.After:
+				continue
+			}
 		}
+
+		deltas = append(deltas, d)
 	}
 
 	return deltas
