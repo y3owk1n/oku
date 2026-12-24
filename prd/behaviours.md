@@ -383,6 +383,12 @@ order step in `prd/product.md`.
   it refuses and names `--yes`.
 - B476 [2] For a list at a URL, which has no commit to read again, `update`
   shows the whole new list. `--yes` takes a changed list and says so.
+- B619 [2] `update` also asks B475's question when a file that the list places
+  from its repo changed, even when the list did not. oku shows the changed lines
+  of each file, and the whole text of a file that the list starts to place. For
+  an encrypted file or a file that is not text it prints only the name. `--yes`
+  takes the files and names them. oku does not ask about a changed file that the
+  list does not place.
 - B17 [2] `sync` does not install an entry whose `when` does not match the
   host, and its lock entry stays for other platforms.
 - B575 [2] `when = { host = "work" }` in `oku.toml` limits a package, a
