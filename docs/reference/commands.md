@@ -318,6 +318,9 @@ the version in oku.toml keeps ripgrep below the latest. To take the latest, chan
   version now.
 - oku reads an inferred manifest from `oku.lock`, and any other manifest from
   its ref.
+- oku looks up only the packages that `oku.toml` names. When `oku.lock` holds
+  another one, or one from another ref, oku says so and connects to no host for
+  it.
 - When every package is at its newest version, oku says so.
 - When a version source cannot answer, oku lists the rest and ends with an
   error that names the package. It counts only the packages it could look

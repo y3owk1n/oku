@@ -15,8 +15,15 @@ import (
 // asks on the terminal, where oku's progress line hides the question, and waits
 // forever. Git follows no http redirect, since oku checked the host it names
 // and not where a redirect leads.
+//
+// Git runs in the root folder, so a path in args must be absolute. In the
+// current folder git would read the config of the repo there, which can name a
+// program to run. A folder of a cloned project can look like a bare repo.
 func Command(ctx context.Context, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "http.followRedirects=false"}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", append([]string{
+		"-c", "http.followRedirects=false", "-c", "safe.bareRepository=explicit",
+	}, args...)...)
+	cmd.Dir = root()
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 
 	if ssh := batchSSH(ctx); ssh != "" {
@@ -41,6 +48,11 @@ func Command(ctx context.Context, args ...string) *exec.Cmd {
 // waitDelay is how long an interrupted git has to exit before oku kills it.
 const waitDelay = 5 * time.Second
 
+// root is the root folder of this machine, which holds no repo.
+func root() string {
+	return filepath.VolumeName(os.TempDir()) + string(filepath.Separator)
+}
+
 // batchSSH returns the ssh command git would run, with BatchMode added. It
 // returns "" when GIT_SSH names the program, or when the command is not
 // OpenSSH, such as plink, which takes other options. Git then runs its own
@@ -52,7 +64,9 @@ func batchSSH(ctx context.Context) string {
 
 	ssh := os.Getenv("GIT_SSH_COMMAND")
 	if ssh == "" {
-		out, _ := exec.CommandContext(ctx, "git", "config", "--get", "core.sshCommand").Output()
+		config := exec.CommandContext(ctx, "git", "config", "--get", "core.sshCommand")
+		config.Dir = root()
+		out, _ := config.Output()
 		ssh = strings.TrimSpace(string(out))
 	}
 

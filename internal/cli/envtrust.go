@@ -155,7 +155,8 @@ func allowDigest(listed []byte, tracked []string) string {
 func gitTracks(dir, path string) bool {
 	// A repo can name a program as its fsmonitor, which git would run.
 	return exec.Command(
-		"git", "-C", dir, "-c", "core.fsmonitor=false", "ls-files", "--error-unmatch", "--", path,
+		"git", "-C", dir, "-c", "core.fsmonitor=false", "-c", "safe.bareRepository=explicit",
+		"ls-files", "--error-unmatch", "--", path,
 	).Run() == nil
 }
 
