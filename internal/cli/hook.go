@@ -18,6 +18,7 @@ import (
 	"github.com/y3owk1n/oku/internal/list"
 	"github.com/y3owk1n/oku/internal/profile"
 	"github.com/y3owk1n/oku/internal/shellhook"
+	"github.com/y3owk1n/oku/internal/shim"
 	"github.com/y3owk1n/oku/internal/trust"
 	"github.com/y3owk1n/oku/internal/ui"
 )
@@ -64,7 +65,8 @@ func completionsOf(prof *profile.Profile, shell string) []shellhook.Completion {
 
 		programs, _ := os.ReadDir(filepath.Join(pkg.StorePath, "bin"))
 		for _, entry := range programs {
-			name := strings.TrimSuffix(entry.Name(), ".exe")
+			// On Windows a program is a .exe, a .shim or both.
+			name := strings.TrimSuffix(strings.TrimSuffix(entry.Name(), shim.Ext), ".exe")
 			if own[name] == "" {
 				files[name] = all
 			}

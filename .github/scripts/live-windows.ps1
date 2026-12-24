@@ -1595,6 +1595,53 @@ $wrapGenRan = & "$bin\wrapgen.exe" completions zsh
 Check 'B553: a bin table passes an arg such as /C as written' { $wrapGenRan -match 'complete zsh' }
 Oku remove wrapgen
 
+# The hook runs a package's completion file on the first Tab, in PowerShell 7
+# and in Windows PowerShell. The store holds plaintab as a .exe and a .shim.
+# wraptab starts through cmd, and the store holds only its .shim.
+$tab = Join-Path $fixtures 'tab'
+New-Item -ItemType Directory -Force $tab | Out-Null
+Copy-Item "$env:WINDIR\System32\whoami.exe" (Join-Path $tab 'plaintab.exe')
+Set-Content -Encoding ascii (Join-Path $tab 'tool.cmd') '@echo hi'
+Set-Content -Encoding ascii (Join-Path $tab '_tab.ps1') @'
+$global:tabRan = $true
+Register-ArgumentCompleter -Native -CommandName plaintab, wraptab -ScriptBlock { 'from-the-file' }
+'@
+$tabZip = Join-Path $fixtures 'tab.zip'
+Compress-Archive -Force -Path (Join-Path $tab '*') -DestinationPath $tabZip
+Set-Content (Join-Path $fixtures 'tab.toml') @"
+[package]
+name = "tab"
+[version]
+value = "1.0.0"
+[[artifact]]
+url = "file:///$($tabZip -replace '\\', '/')"
+bin = ["plaintab.exe", { name = "wraptab", run = "cmd", args = ["/C", "{{pkg}}/tool.cmd"] }]
+completions = { pwsh = "_tab.ps1" }
+"@
+Oku add (Join-Path $fixtures 'tab.toml') --yes
+$tabScript = Join-Path $fixtures 'tab.ps1'
+Set-Content -Encoding ascii $tabScript @"
+Invoke-Expression ((& '$oku' hook pwsh) -join [Environment]::NewLine)
+"before: `$(`$null -ne `$global:tabRan)"
+foreach (`$typed in 'plaintab x', 'plaintab.exe x', 'wraptab x', 'wraptab x') {
+    "`$typed => `$((TabExpansion2 `$typed `$typed.Length).CompletionMatches.CompletionText -join ' ')"
+}
+"@
+foreach ($shell in 'pwsh', 'powershell') {
+    $tabbed = (& $shell -NoProfile -ExecutionPolicy Bypass -File $tabScript 2>&1) -join "`n"
+    Write-Host $tabbed
+    Check "B627: $shell runs no completion file before the first Tab" { $tabbed -match 'before: False' }
+    Check "B627: $shell completes a program that is a .exe" {
+        ($tabbed -match 'plaintab x => from-the-file') -and ($tabbed -match 'plaintab\.exe x => from-the-file')
+    }
+    Check "B627: $shell completes a program that starts through another one, twice" {
+        [regex]::Matches($tabbed, 'wraptab x => from-the-file').Count -eq 2
+    }
+}
+$hook = (& $oku hook pwsh) -join "`n"
+Check 'B627: the hook names no .shim file' { ($hook -match "_oku_register 'wraptab'") -and ($hook -notmatch "_oku_register '[^']*\.shim'") }
+Oku remove tab
+
 # A machine without PowerShell 7 builds registry packages with the Windows
 # PowerShell 5.1 that Windows ships. The runner has PowerShell 7, so its
 # directory leaves PATH for these two builds.
