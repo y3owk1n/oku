@@ -218,6 +218,12 @@ order step in `prd/product.md`.
   and the redirects that led there.
 - B469 [2] oku checks a git URL's host against `[network]` before it runs
   `git`, and git follows no http redirect.
+- B620 [2] Before it runs git, oku refuses a git URL that starts with a
+  transport, such as `http::https://example.org/x`, and a git URL without a host.
+  The trust question for a project's manifest shows such a URL in full.
+- B621 [2] git-lfs downloads nothing when oku reads a manifest or a list. For the
+  files that a list places and for a build source, git-lfs asks the repo's own
+  server and ignores the server that the repo's `.lfsconfig` names.
 - B470 [2] A `redirect` version source and a private GitHub release download
   follow the redirect rules of B419.
 - B558 [2] When one address of a host drops connection attempts, oku reaches
