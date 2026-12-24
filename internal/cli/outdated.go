@@ -75,7 +75,23 @@ func (e env) outdated(cmd *cobra.Command, opts Options) error {
 		return err
 	}
 
-	found := make([]staleness, len(locked.Packages))
+	// The lock of a project may name any package, and the user trusted only the
+	// sources in the list.
+	var packages []lock.Package
+
+	for _, pkg := range locked.Packages {
+		r, err := ref.ParseIn(e.ListDir(), pkg.Ref)
+		if named, ok := all.packages[pkg.Name]; err == nil && ok && named.ref.String() == r.String() {
+			packages = append(packages, pkg)
+
+			continue
+		}
+
+		warn(cmd.ErrOrStderr(), "oku.lock holds %s from %s, which oku.toml does not name, run `oku sync`",
+			ui.Clean(pkg.Name), ui.Clean(pkg.Ref))
+	}
+
+	found := make([]staleness, len(packages))
 
 	// Each package asks its own host, so they ask at once, a few at a time.
 	var wg sync.WaitGroup
@@ -84,7 +100,7 @@ func (e env) outdated(cmd *cobra.Command, opts Options) error {
 
 	host := platform.Host().String()
 
-	for i, pkg := range locked.Packages {
+	for i, pkg := range packages {
 		// A package whose artifacts find their own versions is at the version of
 		// this machine's platform.
 		pkg.Version = pkg.VersionOn(host)
@@ -120,7 +136,7 @@ func (e env) outdated(cmd *cobra.Command, opts Options) error {
 		}
 	}
 
-	if err := printStale(cmd, stale, len(locked.Packages)-len(failed), len(locked.Packages)); err != nil {
+	if err := printStale(cmd, stale, len(packages)-len(failed), len(packages)); err != nil {
 		return err
 	}
 
@@ -176,6 +192,10 @@ func (e env) newestOf(
 
 	m, err := manifest.Parse(text, r.String())
 	if err != nil {
+		return "", "", resolve.Release{}, err
+	}
+
+	if err := e.CheckURLs(opts.Options, r, m); err != nil {
 		return "", "", resolve.Release{}, err
 	}
 

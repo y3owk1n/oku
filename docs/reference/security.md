@@ -252,18 +252,24 @@ The variables and their hosts are in [tokens per host](refs.md#tokens-per-host).
   machine, such as `http://127.0.0.1`. `oku manifest lint` refuses an
   `http://` download without a `sha256`.
 - Only a manifest that is a file on this machine, or in a `git+file://` repo,
-  may name a `file://` URL or a local repo as `source.git`. A manifest file
-  inside a project came with the project, so it may name only files and repos
-  inside that project. A manifest from
-  anywhere else could otherwise read a file such as `~/.aws/credentials`, or
-  clone a repo such as a password store, into the store or into a build.
+  may name a `file://` URL or a local repo. The rule covers `source.git` and the
+  `repo` of `git-tags` and `git-branch`. A manifest file inside a project came
+  with the project, so it may name only files and repos inside that project. A
+  manifest from anywhere else could otherwise read a file such as
+  `~/.aws/credentials`, or clone a repo such as a password store, into the store
+  or into a build.
+- A relative repo in a manifest file starts at the folder of that file.
 - A URL of this machine, such as `http://127.0.0.1:8080` or `localhost`, works
   in a manifest on this machine and in one served from this machine. A
-  manifest from anywhere else that names one in a download or in a `page`,
-  `redirect` or `sparkle` version source fails before a download. Such a
+  manifest from anywhere else that names one in a download, in a `page`,
+  `redirect` or `sparkle` version source, or as a git repo fails before a
+  download. Such a
   manifest could otherwise make oku send requests to a service on your
   machine, and a version read from that service could carry part of its
   answer to another host.
+- oku runs git in the root folder, not in your current folder. The config of a
+  repo can name a program for git to run, so git does not read the config of the
+  repo you are in. It reads your global git config.
 - A git collection reads its manifests inside the clone. When a manifest file
   is a link out of the repo, oku reads none of the collection, and
   `oku search` skips that source and names the file.

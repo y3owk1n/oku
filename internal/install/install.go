@@ -1047,10 +1047,8 @@ func (e Installer) PickRelease(
 		return nil, resolve.Release{}, false, nil, err
 	}
 
-	if !opts.FileDownloads {
-		if err := localURLs(r, m, e.Project); err != nil {
-			return nil, resolve.Release{}, false, nil, err
-		}
+	if err := e.CheckURLs(opts, r, m); err != nil {
+		return nil, resolve.Release{}, false, nil, err
 	}
 
 	if req.WantManifest != "" && req.WantManifest != m.SHA256 {
@@ -2461,6 +2459,50 @@ func localGit(url string) bool {
 	return !strings.Contains(url, ":")
 }
 
+// gitRepos returns each git repo that m names, for its versions and its source.
+func gitRepos(m *manifest.Manifest) []*string {
+	versions := []*manifest.Version{&m.Version}
+	for i := range m.Artifacts {
+		if v := m.Artifacts[i].Version; v != nil {
+			versions = append(versions, v)
+		}
+	}
+
+	var repos []*string
+
+	for _, v := range versions {
+		if v.From == manifest.FromGitTags || v.From == manifest.FromGitBranch {
+			repos = append(repos, &v.Repo)
+		}
+	}
+
+	if m.Build != nil && m.Build.Source.Git != "" {
+		repos = append(repos, &m.Build.Source.Git)
+	}
+
+	return repos
+}
+
+// CheckURLs fails when m, the manifest of r, names a file, a repo or a URL that
+// a manifest from r may not read. For a manifest file it first makes each
+// relative repo absolute, from the folder of the file, since git runs in the
+// root folder.
+func (e Installer) CheckURLs(opts Options, r ref.Ref, m *manifest.Manifest) error {
+	if r.Kind == ref.File {
+		for _, git := range gitRepos(m) {
+			if localGit(*git) && !strings.HasPrefix(strings.ToLower(strings.TrimSpace(*git)), "file:") {
+				*git = gitPath(*git, r.Location)
+			}
+		}
+	}
+
+	if opts.FileDownloads {
+		return nil
+	}
+
+	return localURLs(r, m, e.Project)
+}
+
 // localURLs fails when a manifest from elsewhere names a file:// URL or a URL
 // of this machine. A file:// URL reads a file of this machine, such as a key
 // under ~/.ssh, into the store or into a build. A URL of this machine reaches
@@ -2495,20 +2537,25 @@ func localURLs(r ref.Ref, m *manifest.Manifest, project string) error {
 	if m.Build != nil {
 		urls = append(urls, m.Build.Source.URL, m.Build.Source.SHA256URL)
 
-		// oku clones the source outside the sandbox, so a local repo, such as a
-		// password store, would reach the build.
-		if git := m.Build.Source.Git; localGit(git) && (!inProject || !within(project, gitPath(git, r.Location))) {
-			if inProject {
-				return fmt.Errorf("%s clones %s, and a manifest in a project may clone only a repo in the project", r, git)
-			}
-
-			return fmt.Errorf("%s clones %s, and only a manifest on this machine may name a local repo", r, git)
-		}
-
 		for _, step := range m.Build.Steps {
 			if step.Fetch != nil {
 				urls = append(urls, step.Fetch.URL, step.Fetch.SHA256URL)
 			}
+		}
+	}
+
+	// oku clones the source outside the sandbox, so a local repo, such as a
+	// password store, would reach the build.
+	for _, repo := range gitRepos(m) {
+		git := *repo
+
+		switch local := localGit(git); {
+		case local && inProject && !within(project, gitPath(git, r.Location)):
+			return fmt.Errorf("%s names the repo %s, and a manifest in a project may name only a repo in the project", r, git)
+		case local && !inProject:
+			return fmt.Errorf("%s names the repo %s, and only a manifest on this machine may name a local repo", r, git)
+		case !local && !served && netpolicy.Local(netpolicy.GitHost(git)):
+			return fmt.Errorf("%s names the repo %s, and only a manifest on this machine may name a URL of this machine", r, git)
 		}
 	}
 

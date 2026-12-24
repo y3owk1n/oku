@@ -184,7 +184,7 @@ func (p Policy) resolves(ctx context.Context, host string) error {
 // CheckURL refuses a URL that the policy would not connect to, for a program
 // such as git that makes its own connections. A path or a file URL passes.
 func (p Policy) CheckURL(ctx context.Context, rawURL string) error {
-	host := gitHost(rawURL)
+	host := GitHost(rawURL)
 	if host == "" {
 		return nil
 	}
@@ -196,9 +196,9 @@ func (p Policy) CheckURL(ctx context.Context, rawURL string) error {
 	return p.resolves(ctx, host)
 }
 
-// gitHost is the host of a URL that git accepts, or "" for a local one. Git
+// GitHost is the host of a URL that git accepts, or "" for a local one. Git
 // takes "user@host:path" for ssh as well as URLs.
-func gitHost(rawURL string) string {
+func GitHost(rawURL string) string {
 	// A one-letter scheme is a Windows drive.
 	if u, err := url.Parse(rawURL); err == nil && len(u.Scheme) > 1 {
 		if u.Scheme == "file" {

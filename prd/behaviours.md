@@ -189,14 +189,19 @@ order step in `prd/product.md`.
 - B419 [2] A download follows no redirect to a `file://` URL and none from
   https to another scheme, and fails naming both URLs.
 - B420 [2] Only a manifest that is a file on this machine, or in a
-  `git+file://` repo, may name a `file://` URL, a local repo as `source.git`,
-  or a local signature or provenance file. Any other fails before a download.
+  `git+file://` repo, may name a `file://` URL, a local repo as `source.git`
+  or as the `repo` of `git-tags` or `git-branch`, or a local signature or
+  provenance file. Any other fails before a download.
 - B540 [2] A manifest file inside a project may name a `file://` URL or a
-  local `source.git` only inside that project, after oku follows links. One
-  that names anything else fails before a download.
+  local repo only inside that project, after oku follows links. One that names
+  anything else fails before a download.
+- B610 [2] The git config of the folder oku runs in, and of a repo around it,
+  does not apply to the git that oku runs. A relative repo in a manifest file
+  starts at the folder of that file.
 - B538 [2] A manifest from a ref of another machine fails before a download
-  when a download, a checksum or signature file, or a `page`, `redirect` or
-  `sparkle` version source names `localhost` or a loopback address. A
+  when a download, a checksum or signature file, a git repo, or a `page`,
+  `redirect` or `sparkle` version source names `localhost` or a loopback
+  address. A
   manifest on this machine, or served from this machine, may name one.
 - B421 [2] A manifest or list ref over plain `http://`, or `git+http://`, to
   another machine is an error. `http://127.0.0.1` and `localhost` work.
@@ -552,6 +557,10 @@ order step in `prd/product.md`.
   lock, no profile and no store path. oku names a package whose lookup fails
   with its error, and does not count it as at its newest version.
   With an empty lock it says so.
+- B611 [3] `oku outdated` looks up only the packages that the list names under
+  the ref the lock has. It names each other package of the lock on stderr and
+  connects to no host for it. A manifest there follows the same rules for local
+  files, repos and URLs as in `sync` (B420, B538, B540).
 - B268 [3] With `version.from = "github-releases"`, `add` and `update` check a
   file of the repo's release that has no `sha256` or `sha256_url` against the
   sha256 GitHub reports for it, and do not trust it on first use. The same
