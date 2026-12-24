@@ -1195,6 +1195,9 @@ order step in `prd/product.md`.
 - B400 [4] `oku search` reads a forge collection from its archive, so a source
   costs one request however many manifests it holds. A repo too large to
   download in one answer is read one manifest at a time.
+- B631 [11] Every release holds a JSON Schema for `oku.toml` and one for
+  manifests, which editors read. The schema accepts what oku accepts. It
+  refuses an unknown key, a wrong type and a value that a key does not take.
 
 ## Builds
 

@@ -2187,3 +2187,16 @@ which exist only once the compositor starts the session. A unit under
 `interactive` keeps one key for one kind of program, where a separate
 `session` key would make such a manifest set both. oku refuses it for a
 system service, because the system manager has no graphical session.
+
+## D133. The JSON Schemas are written by hand and released with the binary
+
+`schema/` holds one schema for `oku.toml` and one for manifests. Nothing
+generates them from the Go structs, because the keys with more than one form,
+such as `bin`, `when`, `[env]` and a package entry, decode to `any` and Go code
+checks them. A test compares the schemas with the parsers instead. Where the
+two could differ, the schema accepts more, because an editor that marks a correct
+line is worse than one that misses a mistake. It still refuses a value that oku
+reads and ignores, such as an empty string for a key with a few fixed values.
+
+Editors read them from the newest release, not from `main`, where the schema
+may name a key that no release knows.
