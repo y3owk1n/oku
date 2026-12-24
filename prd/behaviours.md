@@ -734,6 +734,13 @@ order step in `prd/product.md`.
   that fits is too new and the lock holds none, the command fails and names
   the version that passes first and when. `oku outdated` shows a newer version
   that waits and when.
+- B622 [3] When a source has a version `22` and a version that starts with
+  `22.`, `@22` does not name the version `22` exactly. oku takes `22` when it
+  passes the minimum release age, and otherwise the newest 22.x that passes. oku
+  treats a version `22` without a release time as it treats any undated version.
+- B623 [3] `add`, `update`, `sync`, `oku shell`, `oku run`, `oku manifest test`
+  and `add --dry-run` warn about each version they take whose release time oku
+  does not know. All of them except `add --dry-run` warn about the deps too.
 - B373 [3] With `[lock]` `unknown_release_age = "allow"`, a version whose
   source gives no release time passes the minimum release age, and `add` and
   `update` say that oku could not check it.
@@ -1726,7 +1733,8 @@ order step in `prd/product.md`.
   stops the same way. A package the lock holds stays at its locked version,
   and the command goes on, naming the advisory.
 - B514 [10] When oku cannot reach OSV, it installs the version and warns that
-  it could not check it.
+  it could not check it. It warns about a dep too, and in `oku shell`,
+  `oku run`, `oku manifest test` and `add --dry-run`.
 - B516 [10] A build stops when OSV lists a package that its vendor step
   installed as malicious, before any install script or build step runs, and
   names the package and the advisory. When oku cannot reach OSV, the build

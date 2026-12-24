@@ -68,8 +68,7 @@ func reportUnsandboxed(w io.Writer, got install.Result) {
 	}
 }
 
-// reportNotes prints the warnings about the manifests of a package and its
-// deps.
+// reportNotes prints the warnings about a package and its deps.
 func reportNotes(w io.Writer, got install.Result) {
 	for _, note := range got.Notes {
 		warn(w, "%s", note)
@@ -194,30 +193,6 @@ func reportNodeRuntime(w io.Writer, got install.Result) {
 	if strings.HasPrefix(got.Lock.Ref, "npm:") && !strings.Contains(got.Inferred, "[runtime]") {
 		warn(w, "its programs run the node on PATH. To pin one, %s",
 			install.RuntimeHint("node", "node", "config.toml"))
-	}
-}
-
-// reportAge warns that oku could not check the release time of a version it
-// picked, or that it kept the locked version since it did not take the new one
-// or its build was not approved.
-func reportAge(w io.Writer, got install.Result) {
-	if got.NotApproved != "" {
-		warn(w, "%s stays at %s: %s", got.Lock.Name, got.Lock.Version, got.NotApproved)
-	}
-
-	if got.NotTaken != "" {
-		warn(w, "%s stays at %s: %s was not taken, since its source gives no release time",
-			got.Lock.Name, got.Lock.Version, got.NotTaken)
-	}
-
-	if got.MalwareUnchecked != "" {
-		warn(w, "%s %s, so oku could not check whether OSV lists it as malicious",
-			got.Lock.Name, got.MalwareUnchecked)
-	}
-
-	for _, version := range got.AgeUnknown {
-		warn(w, "%s %s: its source gives no release time, so the minimum release age did not check it",
-			got.Lock.Name, version)
 	}
 }
 

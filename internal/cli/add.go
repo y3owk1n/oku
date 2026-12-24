@@ -408,7 +408,6 @@ func runAdd(
 	reportNarrowed(cmd.ErrOrStderr(), got, e.ListPath())
 
 	e.reportFirstUse(cmd.ErrOrStderr(), got)
-	reportAge(cmd.ErrOrStderr(), got)
 	reportUnsandboxed(cmd.ErrOrStderr(), got)
 	reportNotes(cmd.ErrOrStderr(), got)
 	reportCache(cmd.ErrOrStderr(), got)

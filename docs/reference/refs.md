@@ -92,7 +92,7 @@ oku add github:BurntSushi/ripgrep@14.1.1
 | Form | Picks |
 |---|---|
 | `@1.4.0` | That release. An unknown version fails and names the five newest. |
-| `@22`, `@1.26` | A version that no release has exactly is a prefix. `@22` picks the newest 22.x, and `@1.26` the newest 1.26.x. |
+| `@22`, `@1.26` | A version that no release has exactly is a prefix. `@22` picks the newest 22.x, and `@1.26` the newest 1.26.x. When a release `22.1.0` exists too, the release `22` has to pass the [minimum release age](security.md#minimum-release-age). |
 | `@^1.4` | 1.4 and newer, below 2. `^0.4` allows versions below 0.5. |
 | `@~1.4` | 1.4 and newer, below 1.5. |
 | `@'>=1.2, <2'` | The newest version where every part holds. A part is `>=`, `>`, `<=`, `<` or `=` and a version. |

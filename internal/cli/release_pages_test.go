@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -97,5 +98,24 @@ func TestB360TheLaterPagesOfReleasesAreReadFourAtATime(t *testing.T) {
 				t.Fatalf("%d later pages were in flight at once, want %d", server.most, c.most)
 			}
 		})
+	}
+}
+
+func TestB622AReleaseNamedLikeAPrefixIsFoundAcrossPages(t *testing.T) {
+	m := newMachine(t)
+	m.opts.UnknownReleaseAge = ""
+
+	// v1.2.0 is on a later page than v1.
+	tags := []string{"v1"}
+	for i := 120; i > 0; i-- {
+		tags = append(tags, fmt.Sprintf("v2.0.%d", i))
+	}
+
+	server := newReleaseServer(t, append(tags, "v1.2.0")...)
+	m.opts.GitHubAPI = server.URL + "/api"
+
+	_, err := m.run(t, "", "add", m.discoveredManifest(t, "1")+"@1")
+	if err == nil || !strings.Contains(err.Error(), "--accept-unknown-age") {
+		t.Fatalf("want oku to ask about the release 1, got %v", err)
 	}
 }

@@ -431,3 +431,79 @@ func TestB372OutdatedReadsTheReleaseTimesOfAnNPMPackage(t *testing.T) {
 		t.Fatalf("outdated gives %+v, want 1.1.0 as the newest and 1.2.0 as the latest, which waits", rows)
 	}
 }
+
+func TestB622AReleaseNamedLikeAPrefixWaitsForItsAge(t *testing.T) {
+	m := newMachine(t)
+	tool := ageServer(t, &m, map[string]time.Duration{
+		"1.1.0": 10 * 24 * time.Hour, "1.2.0": 3 * time.Hour, "1": 2 * time.Hour,
+	})
+
+	_, err := m.run(t, "", "add", tool+"@1")
+	must(t, err)
+
+	if got := m.toolVersion(t); got != "1.1.0" {
+		t.Fatalf("add @1 took %s, want 1.1.0, since the release 1 is 2 hours old", got)
+	}
+
+	_, err = m.run(t, "", "add", tool+"@1", "--min-release-age", "0")
+	must(t, err)
+
+	if got := m.toolVersion(t); got != "1" {
+		t.Fatalf("add @1 --min-release-age 0 took %s, want the release 1", got)
+	}
+}
+
+func TestB622AnOldReleaseNamedLikeAPrefixIsTaken(t *testing.T) {
+	m := newMachine(t)
+	tool := ageServer(t, &m, map[string]time.Duration{
+		"1.1.0": 10 * 24 * time.Hour, "1": 9 * 24 * time.Hour,
+	})
+
+	_, err := m.run(t, "", "add", tool+"@1")
+	must(t, err)
+
+	if got := m.toolVersion(t); got != "1" {
+		t.Fatalf("add @1 took %s, want the release 1", got)
+	}
+}
+
+func TestB622AnUndatedReleaseNamedLikeAPrefixAsks(t *testing.T) {
+	m := newMachine(t)
+	m.opts.UnknownReleaseAge = ""
+	tool := ageServer(t, &m, map[string]time.Duration{"1.1.0": 0, "1": 0})
+
+	if _, err := m.run(t, "", "add", tool+"@1"); err == nil || !strings.Contains(err.Error(), "--accept-unknown-age") {
+		t.Fatalf("add @1 took an undated version: %v", err)
+	}
+
+	_, err := m.run(t, "", "add", tool+"@1.1.0")
+	must(t, err)
+}
+
+func TestB623EveryCommandSaysThatAVersionHasNoReleaseTime(t *testing.T) {
+	m, tool := undated(t)
+	note := "tool 1.1.0: its source gives no release time"
+
+	for _, args := range [][]string{
+		{"run", tool, "--accept-unknown-age"},
+		{"manifest", "test", tool, "--accept-unknown-age"},
+		{"add", tool, "--dry-run"},
+		{"add", tool, "--accept-unknown-age"},
+	} {
+		if out, err := m.run(t, "", args...); err != nil || !strings.Contains(out, note) {
+			t.Errorf("oku %s: want %q, got %v\n%s", strings.Join(args, " "), note, err, out)
+		}
+	}
+}
+
+func TestB623ADepWithoutAReleaseTimeIsNamed(t *testing.T) {
+	m, tool := undated(t)
+	app := m.rawManifest(t, "app", fmt.Sprintf(
+		"[runtime]\ndeps = [%q]\n[build]\n[[build.step]]\nrun = \"touch app\"\n[[build.step]]\ninstall = { bin = [\"app\"] }\n", tool,
+	))
+
+	out, err := m.run(t, "", "add", app, "--yes", "--accept-unknown-age")
+	if err != nil || !strings.Contains(out, "tool 1.1.0: its source gives no release time") {
+		t.Fatalf("want a note about the dep, got %v\n%s", err, out)
+	}
+}

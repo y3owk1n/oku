@@ -63,6 +63,9 @@ type Release struct {
 	// Published is when upstream published the release, or a time no earlier
 	// than that. It is zero when the source does not say.
 	Published time.Time
+	// Named says that the caller of Pick named exactly this version, so its age
+	// does not matter.
+	Named bool
 }
 
 // cutoff is the latest time a release may be published at to pass MinAge.
@@ -113,7 +116,8 @@ func FormatAge(age time.Duration) string {
 // Otherwise want is an exact version, a prefix such as "22" for the newest 22.x,
 // or a range such as "^1.4", as Matches reads it. A manifest with a fixed
 // version has one release, whose tag equals its version. MinAge passes over a
-// release that is too new, unless want is its exact version.
+// release that is too new, unless want names it. "22" does not name the version
+// 22 when there is a 22.1.0 too, since it may mean the newest 22.x.
 func (r *Resolver) Pick(ctx context.Context, v manifest.Version, want string) (Release, error) {
 	release, _, err := r.PickWaiting(ctx, v, want)
 
@@ -178,12 +182,15 @@ func (r *Resolver) PickWaiting(
 	}
 
 	release, waiting, err := r.pickFrom(v, releases, want)
-	if err == nil || !more {
+
+	// Another page may hold a 22.1.0, and then "22" does not name this release.
+	unsure := release.Named && r.MinAge > 0 && (release.Published.IsZero() || r.tooNew(v, release))
+	if err == nil && !unsure || !more {
 		return release, waiting, err
 	}
 
-	// That page holds no version the list allows, which happens when a repo's
-	// newest releases are all of another stream, so oku reads the other pages.
+	// The newest releases of a repo may also all be of another stream, and then
+	// none on this page fits. oku reads the other pages in both cases.
 	releases, _, err = r.listing(ctx, v, true)
 	if err != nil {
 		return Release{}, Release{}, err
@@ -240,15 +247,25 @@ func (r *Resolver) pickFrom(
 		})
 	}
 
-	for _, release := range releases {
-		if want != "" && release.Version == want {
+	at := slices.IndexFunc(releases, func(release Release) bool {
+		return want != "" && release.Version == want
+	})
+	if at >= 0 {
+		release := releases[at]
+		release.Named = !slices.ContainsFunc(releases, func(release Release) bool {
+			return strings.HasPrefix(release.Version, want+".")
+		})
+
+		if release.Named || !r.tooNew(v, release) {
 			return release, Release{}, nil
 		}
 	}
 
 	// The releases are newest first, with every prerelease behind them.
 	return r.newest(v, releases, func(release Release) (bool, error) {
-		return fits(release, want)
+		ok, err := fits(release, want)
+
+		return ok || release.Version == want, err
 	}, func(seen []string) error {
 		return fmt.Errorf(
 			"%s %s has no version %s, the newest are %s",

@@ -77,22 +77,10 @@ type Result struct {
 	// Host holds the [host] requirements of the package and its deps that match
 	// the machine.
 	Host []host.Requirement
-	// Notes are warnings about the manifest, for the deps too: a key this oku
-	// does not know, and a store package that a build loads without naming it in
-	// runtime.deps.
+	// Notes are warnings about the package and its deps, such as a manifest key
+	// this oku does not know, a check that oku could not make, and why a package
+	// kept its locked version.
 	Notes []string
-	// AgeUnknown lists the versions that oku picked while their source gives no
-	// release time, so the minimum release age could not check them.
-	AgeUnknown []string
-	// NotTaken is the version oku did not take for that reason, keeping the
-	// locked one, or empty.
-	NotTaken string
-	// NotApproved says why the package kept its locked version, when the build
-	// of the new one was not approved, or is empty.
-	NotApproved string
-	// MalwareUnchecked is the version that oku could not ask OSV about, and
-	// why, or is empty.
-	MalwareUnchecked string
 }
 
 // ErrNotTaken reports a version whose source gives no release time and that
@@ -317,9 +305,9 @@ func (e Installer) Install(ctx context.Context, opts Options, req Request) (Resu
 	}
 
 	if declined := (NotApprovedError{}); errors.As(err, &declined) {
-		got.NotApproved = cmp.Or(declined.Kept, fmt.Sprintf(
+		got.Notes = append(got.Notes, staysAt(got.Lock.Name, got.Lock.Version, cmp.Or(declined.Kept, fmt.Sprintf(
 			"the build of %s was not approved, since %s", declined.Version, declined.Why,
-		))
+		))))
 	}
 
 	return got, nil
@@ -502,9 +490,25 @@ func (e Installer) installFrom(
 		return Result{}, err
 	}
 
-	malwareUnchecked, err := e.checkMalware(ctx, opts, req, release, keep)
+	malwareUnchecked, err := e.CheckMalware(ctx, opts, req, release, keep)
 	if err != nil {
 		return Result{}, err
+	}
+
+	name := m.Package.Name
+
+	var notes []string
+	if notTaken != "" {
+		notes = append(notes, staysAt(name, release.Version,
+			notTaken+" was not taken, since its source gives no release time"))
+	}
+
+	if malwareUnchecked != "" {
+		notes = append(notes, name+" "+malwareUnchecked)
+	}
+
+	for _, version := range unchecked {
+		notes = append(notes, AgeUnknownNote(name, version))
 	}
 
 	ctx = status.Scope(ctx, m.Package.Name+" "+m.Version.Value)
@@ -520,9 +524,27 @@ func (e Installer) installFrom(
 		return got, err
 	}
 
-	got.AgeUnknown, got.NotTaken, got.MalwareUnchecked = unchecked, notTaken, malwareUnchecked
+	got.Notes = append(notes, got.Notes...)
 
 	return got, nil
+}
+
+func staysAt(name, version, why string) string {
+	return fmt.Sprintf("%s stays at %s: %s", name, version, why)
+}
+
+// AgeUnknownNote warns that the minimum release age did not check version.
+func AgeUnknownNote(name, version string) string {
+	return fmt.Sprintf(
+		"%s %s: its source gives no release time, so the minimum release age did not check it", name, version,
+	)
+}
+
+// AgeUnknown reports whether the minimum release age applies to release, which
+// oku picked for req, while its source gives no release time.
+func AgeUnknown(req Request, m *manifest.Manifest, release resolve.Release, keep bool) bool {
+	return !keep && !release.Named && req.ReleaseAge > 0 && release.Published.IsZero() &&
+		ageKnowable(m.Version) && release.Version != req.Previous.Version
 }
 
 // gateAge applies the minimum release age to a release that has no publish
@@ -538,12 +560,7 @@ func gateAge(
 ) (string, []string, error) {
 	r, previous := req.Ref, req.Previous
 
-	// A version named exactly skips the age, as it does in resolve.
-	exact := r.Version != "" && release.Version == r.Version
-
-	due := !keep && !exact && req.ReleaseAge > 0 && release.Published.IsZero() &&
-		ageKnowable(m.Version) && release.Version != previous.Version
-	if !due {
+	if !AgeUnknown(req, m, *release, keep) {
 		return "", unchecked, nil
 	}
 
@@ -580,9 +597,10 @@ func gateAge(
 	return "", unchecked, nil
 }
 
-// checkMalware refuses a new version of a registry package that OSV lists as
-// malicious. When oku cannot ask, it returns why, and the install goes on.
-func (e Installer) checkMalware(
+// CheckMalware refuses a new version of a registry package that OSV lists as
+// malicious. When oku cannot ask, it returns the version and why, and the
+// install goes on.
+func (e Installer) CheckMalware(
 	ctx context.Context,
 	opts Options,
 	req Request,
@@ -600,7 +618,9 @@ func (e Installer) checkMalware(
 
 	switch {
 	case err != nil:
-		return fmt.Sprintf("%s: %v", release.Version, err), nil
+		return fmt.Sprintf(
+			"%s: %v, so oku could not check whether OSV lists it as malicious", release.Version, err,
+		), nil
 	case len(ids) > 0:
 		return "", MaliciousError(r, release.Version, ids)
 	}
@@ -1480,6 +1500,7 @@ func (e Installer) resolveOnly(
 		Lock:           lockEntry(req, m, fetched, inferred, platforms, deps.locks),
 		FirstUseOthers: firstUse,
 		Inferred:       inferred,
+		Notes:          deps.notes,
 	}, nil
 }
 
@@ -2347,6 +2368,7 @@ func (e Installer) installDeps(
 		}
 
 		set.locks = append(set.locks, got.Lock)
+		set.notes = append(set.notes, got.Notes...)
 
 		// A dep that is only pinned is not on this machine.
 		if !onHost {
@@ -2359,7 +2381,6 @@ func (e Installer) installDeps(
 		)
 		set.substituted = append(set.substituted, got.Substituted...)
 		set.cacheNotes = append(set.cacheNotes, got.CacheNotes...)
-		set.notes = append(set.notes, got.Notes...)
 		set.host = append(set.host, got.Host...)
 
 		for _, path := range got.Closure {

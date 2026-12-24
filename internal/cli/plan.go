@@ -78,6 +78,8 @@ type planned struct {
 	Platforms      []string `json:"platforms"`
 	Installed      string   `json:"installed,omitempty"`
 	List           string   `json:"list"`
+	// Notes are warnings, such as a check that oku could not make.
+	Notes []string `json:"notes"`
 }
 
 // runPlan prints, for each ref in args, what add would do, or with
@@ -129,7 +131,7 @@ func runPlan(cmd *cobra.Command, opts Options, args []string, flags planFlags) e
 		// A script can always iterate over a list, so none is null.
 		for _, list := range []*[]string{
 			&p.OtherAssets, &p.OtherPrograms, &p.Needs, &p.Deps, &p.BuildDeps, &p.Programs, &p.Apps,
-			&p.Fonts, &p.Services, &p.Env, &p.Platforms,
+			&p.Fonts, &p.Services, &p.Env, &p.Platforms, &p.Notes,
 		} {
 			if *list == nil {
 				*list = []string{}
@@ -137,6 +139,10 @@ func runPlan(cmd *cobra.Command, opts Options, args []string, flags planFlags) e
 		}
 
 		plans = append(plans, p)
+
+		for _, note := range p.Notes {
+			warn(cmd.ErrOrStderr(), "%s", note)
+		}
 	}
 
 	if flags.manifest {
@@ -233,16 +239,24 @@ func (e env) planFrom(
 		req.LockOnly = req.LockOnly || !m.Supports(host)
 	}
 
-	m, release, _, _, err := e.PickRelease(ctx, opts.Options, req, fetched)
+	m, release, keep, _, err := e.PickRelease(ctx, opts.Options, req, fetched)
 	if err != nil {
 		return planned{}, err
 	}
 
 	// The plan stops where add would, at a version that OSV lists as malicious.
-	if ecosystem := install.OSVEcosystems[req.Ref.Kind]; ecosystem != "" {
-		if ids, err := e.OSV(opts.Options).Malicious(ctx, ecosystem, req.Ref.Location, release.Version); err == nil && len(ids) > 0 {
-			return planned{}, install.MaliciousError(req.Ref, release.Version, ids)
-		}
+	malwareUnchecked, err := e.CheckMalware(ctx, opts.Options, req, release, keep)
+	if err != nil {
+		return planned{}, err
+	}
+
+	var notes []string
+	if malwareUnchecked != "" {
+		notes = append(notes, m.Package.Name+" "+malwareUnchecked)
+	}
+
+	if install.AgeUnknown(req, m, release, keep) {
+		notes = append(notes, install.AgeUnknownNote(m.Package.Name, release.Version))
 	}
 
 	p := planned{
@@ -263,6 +277,7 @@ func (e env) planFrom(
 		SignerWorkflow: m.Package.SignerWorkflow,
 		Deps:           depNames(m.Runtime.Deps),
 		List:           e.ListPath(),
+		Notes:          notes,
 	}
 
 	for _, at := range platform.All() {
