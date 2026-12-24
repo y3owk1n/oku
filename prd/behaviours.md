@@ -163,9 +163,8 @@ order step in `prd/product.md`.
   that directory, links the ones that exist, and fails when none do.
 - B580 [1] A package delivers PowerShell completions: a table takes `pwsh` or
   `powershell`, a directory finds `_<bin>.ps1`, and generate runs with
-  `powershell`. They land under the profile `share/completions/pwsh`, and the
-  PowerShell hook dot-sources each one. A table that names both `pwsh` and
-  `powershell` is refused.
+  `powershell`. They land under the profile `share/completions/pwsh`. A table
+  that names both `pwsh` and `powershell` is refused.
 - B206 [1] A man page that a build installs under `{{prefix}}/man` appears
   under the profile `share/man`, the same as one under `{{prefix}}/share/man`.
 - B8 [1] oku never requires root outside system scope, and writes only under
@@ -1466,6 +1465,10 @@ order step in `prd/product.md`.
   `share/completions` for bash, zsh and fish, and the completions of `oku`
   itself in every shell. In zsh the hook registers the package files by name
   once `compinit` has run, whether the hook line comes before or after it.
+- B627 [7] No shell runs a completion file of a package before the user
+  completes a program of that package. bash and PowerShell run the file named
+  after the program. When no file has that name, they run every file of the
+  package.
 - B341 [7] In bash and zsh the hook clears the paths the shell remembers for
   programs before each prompt. After `add`, `remove`, `rollback` or `sync` in
   an open shell, a program runs from the new generation, and a removed program
