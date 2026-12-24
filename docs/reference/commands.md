@@ -1251,10 +1251,10 @@ Completions come from the profile's `share/completions`.
 
 | Shell | How it loads them |
 |---|---|
-| bash | Sources every file. |
+| bash | Sources a file when you first complete a program of its package. |
 | zsh | Puts the directory on `fpath` and registers each file once `compinit` has run, so the hook line may come before or after `compinit`. |
 | fish | Adds the directory to `fish_complete_path`, and reads a file when you first complete that program. |
-| PowerShell | Dot-sources every `.ps1` file. |
+| PowerShell | Dot-sources a `.ps1` file each time you complete a program of its package. |
 
 ### oku env
 

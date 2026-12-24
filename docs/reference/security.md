@@ -747,6 +747,8 @@ list's sha256.
 
 - The hook never installs, never uses the network, and never runs anything
   from a manifest.
+- A package's completion file is code that runs in your shell. The shell runs it
+  only when you press Tab after a program of that package.
 - `oku exec` inside a project you have not allowed refuses to run and names
   `oku allow`.
 - A package's `[env]` cannot set `PATH`, `LD_PRELOAD` or similar variables.

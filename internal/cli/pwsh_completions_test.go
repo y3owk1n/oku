@@ -56,9 +56,8 @@ func TestB580PackagesDeliverPowerShellCompletionsThatTheHookLoads(t *testing.T) 
 		t.Fatalf("hook pwsh: %v\n%s", err, out)
 	}
 
-	if dir := filepath.Join(m.data, "profiles", "global", "current", "share", "completions") + "/pwsh"; !strings.Contains(out, dir) ||
-		!strings.Contains(out, "-Filter *.ps1) { . $okuFile.FullName }") {
-		t.Fatalf("the PowerShell hook should dot-source each script in %s:\n%s", dir, out)
+	if want := "_oku_register 'table' @('" + pwsh("_table.ps1") + "')"; !strings.Contains(out, want) {
+		t.Fatalf("the PowerShell hook should have %s:\n%s", want, out)
 	}
 }
 
