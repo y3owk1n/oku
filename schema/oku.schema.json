@@ -1,0 +1,337 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/y3owk1n/oku/releases/latest/download/oku.schema.json",
+  "title": "oku.toml",
+  "description": "What a machine or a project should have: packages, files, settings and variables.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "include": {
+      "description": "Other lists to merge under this one, in order. A later one overrides an earlier one.",
+      "type": "array",
+      "items": {
+        "anyOf": [
+          { "type": "string" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["ref"],
+            "properties": {
+              "ref": { "description": "The list, such as \"./work.toml\" or \"github:you/machines#base\".", "type": "string", "minLength": 1 },
+              "when": { "$ref": "#/definitions/when" }
+            }
+          }
+        ]
+      }
+    },
+    "packages": {
+      "description": "The packages to install, by name.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/definitions/package" }
+    },
+    "lock": {
+      "description": "What oku.lock pins, and which versions and downloads oku takes.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "platforms": {
+          "description": "The platforms to pin besides the machine you run on.",
+          "type": "array",
+          "items": {
+            "enum": [
+              "darwin-amd64", "darwin-arm64",
+              "linux-amd64-glibc", "linux-amd64-musl", "linux-arm64-glibc", "linux-arm64-musl",
+              "windows-amd64", "windows-arm64"
+            ]
+          }
+        },
+        "min_release_age": {
+          "description": "How long ago a version must have come out, such as \"12h\", \"3d\" or \"2w\". \"0\" takes the newest. The default is \"1d\".",
+          "allOf": [{ "$ref": "#/definitions/age" }]
+        },
+        "unknown_release_age": {
+          "description": "What to do with a new version whose source gives no release time. The default is \"warn\".",
+          "enum": ["allow", "warn", "refuse"]
+        },
+        "unverified": {
+          "description": "What to do with a download that nothing states a digest for. The default is \"allow\".",
+          "enum": ["allow", "warn", "refuse"]
+        }
+      }
+    },
+    "runtimes": {
+      "description": "The package that provides an interpreter or a toolchain: node, python, uv, go or rust.",
+      "type": "object",
+      "properties": {
+        "node": { "$ref": "#/definitions/runtime" },
+        "python": { "$ref": "#/definitions/runtime" },
+        "uv": { "$ref": "#/definitions/runtime" },
+        "go": { "$ref": "#/definitions/runtime" },
+        "rust": { "$ref": "#/definitions/runtime" }
+      },
+      "additionalProperties": { "$ref": "#/definitions/runtime" }
+    },
+    "env": {
+      "description": "Environment variables for the shell and oku exec.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+        "not": { "pattern": "^((LD_|DYLD_|OKU_).*|HOME|SHELL|USER|IFS|ENV|BASH_ENV|PROMPT_COMMAND|PS1)$" }
+      },
+      "properties": {
+        "PATH": { "$ref": "#/definitions/envPrepend" },
+        "file": {
+          "description": "The .env files to load before the values of [env], in order.",
+          "anyOf": [
+            { "type": "array", "items": { "$ref": "#/definitions/envFile" } },
+            { "$ref": "#/definitions/envValue" }
+          ]
+        }
+      },
+      "additionalProperties": { "$ref": "#/definitions/envValue" }
+    },
+    "vars": {
+      "description": "Values for {{name}} in files, templates and settings. A nested table joins its names with a dot.",
+      "allOf": [{ "$ref": "#/definitions/vars" }]
+    },
+    "files": {
+      "description": "Files in the home directory, by target path, such as \"{{home}}/.gitconfig\".",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/definitions/file" }
+    },
+    "secrets": {
+      "description": "Names for encrypted values. {{secret.<name>}} expands to one.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file"],
+        "properties": {
+          "file": { "description": "The path of a sops or an age file.", "type": "string", "minLength": 1 },
+          "key": { "description": "The path of one value in a sops file, with / between its parts.", "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "host": {
+      "description": "What the machine must have that oku does not install.",
+      "type": "object",
+      "additionalProperties": { "$ref": "#/definitions/requirement" }
+    },
+    "defaults": {
+      "description": "macOS preferences, by domain, such as [defaults.\"com.apple.dock\"].",
+      "allOf": [{ "$ref": "#/definitions/defaults" }]
+    },
+    "defaults-currenthost": {
+      "description": "macOS preferences of this one Mac, by domain.",
+      "allOf": [{ "$ref": "#/definitions/defaults" }]
+    },
+    "registry": {
+      "description": "Windows registry values, by key under HKCU.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^([Hh][Kk][Cc][Uu]|[Hh][Kk][Ee][Yy]_[Cc][Uu][Rr][Rr][Ee][Nn][Tt]_[Uu][Ss][Ee][Rr])\\\\"
+      },
+      "additionalProperties": { "type": "object" }
+    },
+    "dconf": {
+      "description": "dconf settings on Linux, by path, such as [dconf.\"org/gnome/desktop/interface\"].",
+      "type": "object",
+      "additionalProperties": { "type": "object" }
+    }
+  },
+  "definitions": {
+    "age": { "type": "string", "pattern": "^(0|\\+?[0-9]+[hdw])?$" },
+    "selector": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "os": {
+          "description": "darwin, linux or windows. oku accepts every OS that Go knows, and runs on these three.",
+          "enum": [
+            "darwin", "linux", "windows",
+            "aix", "android", "dragonfly", "freebsd", "illumos", "ios", "js", "netbsd", "openbsd", "plan9", "solaris", "wasip1"
+          ]
+        },
+        "arch": {
+          "description": "amd64 or arm64. oku accepts every architecture that Go knows, and runs on these two.",
+          "enum": [
+            "amd64", "arm64",
+            "386", "arm", "loong64", "mips", "mips64", "mips64le", "mipsle", "ppc64", "ppc64le", "riscv64", "s390x", "wasm"
+          ]
+        },
+        "libc": { "description": "Linux only.", "enum": ["glibc", "musl"] },
+        "host": { "description": "One machine, by the name that hostname -s prints.", "type": "string" }
+      }
+    },
+    "when": {
+      "description": "The machines this applies to. An array matches where any of its tables does.",
+      "anyOf": [
+        { "$ref": "#/definitions/selector" },
+        { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/selector" } }
+      ]
+    },
+    "platformSelector": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "os": { "$ref": "#/definitions/selector/properties/os" },
+        "arch": { "$ref": "#/definitions/selector/properties/arch" },
+        "libc": { "$ref": "#/definitions/selector/properties/libc" }
+      }
+    },
+    "package": {
+      "anyOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ref"],
+          "properties": {
+            "ref": { "description": "Where the package comes from, such as \"github:sharkdp/fd\". Without @version.", "type": "string", "minLength": 1 },
+            "version": { "description": "An exact version, a prefix such as \"22\", or a range such as \"^1.4\".", "type": "string" },
+            "when": { "$ref": "#/definitions/when" },
+            "service": { "description": "Run the package's services now and at every login.", "type": "boolean" },
+            "system": { "description": "Put the package's apps, fonts and services in system scope, for every user. oku sync --system applies it.", "type": "boolean" },
+            "run_as": { "description": "Run the package's system services as root, or as SYSTEM on Windows. Without it they run as you.", "enum": ["root"] },
+            "asset": { "description": "For a repo with no manifest, the glob that picks its release asset.", "type": "string" },
+            "bin": { "description": "For a repo with no manifest, the programs inside the asset.", "type": "array", "items": { "type": "string" } },
+            "from_source": { "description": "Build from source at every version, even where a prebuilt download fits.", "type": "boolean" },
+            "min_release_age": { "description": "Replaces [lock] min_release_age for this package. \"0\" takes a version as soon as it is out.", "allOf": [{ "$ref": "#/definitions/age" }] },
+            "signing_key": { "description": "The developer's minisign or cosign public key. oku checks every download against it.", "type": "string" },
+            "signer_workflow": {
+              "description": "The GitHub Actions workflow that signs the releases, as owner/repo/.github/workflows/<file>.",
+              "type": "string",
+              "pattern": "^([A-Za-z0-9-]+/[A-Za-z0-9._-]+/\\.github/workflows/[^/@]+\\.ya?ml)?$"
+            }
+          }
+        }
+      ]
+    },
+    "runtime": {
+      "anyOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ref"],
+          "properties": {
+            "ref": { "description": "The package's ref.", "type": "string", "minLength": 1 },
+            "version": { "description": "A constraint, such as \"22\" or \">=3.11\".", "type": "string" },
+            "when": {
+              "description": "The platforms where a package gets the runtime. Takes no host.",
+              "anyOf": [
+                { "$ref": "#/definitions/platformSelector" },
+                { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/platformSelector" } }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "envPrepend": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["prepend"],
+      "properties": {
+        "prepend": {
+          "description": "Entries to put in front of a list variable. A relative one starts at the directory of oku.toml.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "envValue": {
+      "description": "A string sets the variable and false unsets it. A table prepends to it, or says that it is required.",
+      "anyOf": [
+        { "type": "string" },
+        { "const": false },
+        { "$ref": "#/definitions/envPrepend" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["required"],
+          "properties": {
+            "required": { "description": "What to tell the user when nothing sets the variable.", "type": "string" }
+          }
+        }
+      ]
+    },
+    "envFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path"],
+      "properties": {
+        "path": { "description": "The file. A relative path starts at the directory of oku.toml.", "type": "string", "minLength": 1 },
+        "optional": { "description": "Let the file be missing.", "type": "boolean" },
+        "unless": {
+          "description": "Skip the file while one of these variables is set and not empty.",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
+        },
+        "secret": { "description": "The file is encrypted with sops or age.", "type": "boolean" },
+        "scope": { "description": "\"exec\" loads the file for oku exec only. The default is \"shell\".", "enum": ["shell", "exec"] }
+      }
+    },
+    "vars": {
+      "type": "object",
+      "additionalProperties": { "anyOf": [{ "type": "string" }, { "$ref": "#/definitions/vars" }] }
+    },
+    "file": {
+      "description": "One of link, text, render and secret says what the file holds.",
+      "type": "object",
+      "additionalProperties": false,
+      "oneOf": [
+        { "required": ["link"], "properties": { "link": { "minLength": 1 } } },
+        { "required": ["text"] },
+        { "required": ["render"], "properties": { "render": { "minLength": 1 } } },
+        { "required": ["secret"], "properties": { "secret": { "minLength": 1 } } }
+      ],
+      "properties": {
+        "link": { "description": "The path the target links to.", "type": "string" },
+        "text": { "description": "The content of the file. Expands {{name}}.", "type": "string" },
+        "render": { "description": "The path of a template that gives the content.", "type": "string" },
+        "secret": { "description": "The path of an encrypted file whose value is the content.", "type": "string" },
+        "key": { "description": "With secret, the path of one value in a sops file.", "type": "string" },
+        "mode": { "description": "The permission of a file with content, such as \"0600\". Not for a link.", "type": "string", "pattern": "^0*[0-7]{1,3}$" },
+        "when": { "$ref": "#/definitions/when" },
+        "vars": { "description": "Overrides [vars] for a text or a render entry.", "type": "object", "additionalProperties": { "type": "string" } },
+        "also": { "description": "More targets that get the same file.", "type": "array", "minItems": 1, "items": { "type": "string" } }
+      }
+    },
+    "requirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        { "required": ["command"] },
+        { "required": ["path"] },
+        { "required": ["apt"] },
+        { "required": ["dnf"] },
+        { "required": ["pacman"] },
+        { "required": ["apk"] },
+        { "required": ["zypper"] }
+      ],
+      "properties": {
+        "command": { "description": "A program that must be on PATH.", "type": "string", "minLength": 1 },
+        "path": { "description": "A file that must exist.", "type": "string", "minLength": 1 },
+        "apt": { "$ref": "#/definitions/distroPackage" },
+        "dnf": { "$ref": "#/definitions/distroPackage" },
+        "pacman": { "$ref": "#/definitions/distroPackage" },
+        "apk": { "$ref": "#/definitions/distroPackage" },
+        "zypper": { "$ref": "#/definitions/distroPackage" },
+        "install": { "description": "What to tell the user to run or open to get it.", "type": "string", "minLength": 1 },
+        "when": { "$ref": "#/definitions/when" }
+      }
+    },
+    "distroPackage": {
+      "description": "The name of the package in this package manager.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9/_][A-Za-z0-9/_.+:~@=<>()\\[\\]-]*$"
+    },
+    "defaults": {
+      "type": "object",
+      "propertyNames": { "pattern": "^([^~/\\\\][^/\\\\]*)?$" },
+      "additionalProperties": { "type": "object" }
+    }
+  }
+}

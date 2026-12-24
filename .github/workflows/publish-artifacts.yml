@@ -55,7 +55,7 @@ jobs:
             CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
               go build -trimpath -ldflags "-s -w -X main.version=$version" -o "dist/$name" ./cmd/oku
           done
-          cp install.sh install.ps1 dist/
+          cp install.sh install.ps1 schema/*.schema.json dist/
           (cd dist && sha256sum -- * > checksums.txt)
 
       # "oku self update" refuses a file that the release key did not sign, so
