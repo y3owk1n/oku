@@ -1,11 +1,15 @@
 package cli_test
 
 import (
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -32,6 +36,65 @@ func TestB359OneCommandListsTheReleasesOfASourceOnce(t *testing.T) {
 
 	if server.hits != 1 {
 		t.Fatalf("outdated asked for the releases %d times, want 1", server.hits)
+	}
+}
+
+func TestB359OutdatedRunsGitOncePerSource(t *testing.T) {
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("needs git")
+	}
+
+	m := newMachine(t)
+	repo := filepath.Join(m.fixtures, "upstream")
+	must(t, os.MkdirAll(repo, 0o755))
+
+	for _, args := range [][]string{
+		{"init", "--quiet", "--initial-branch", "main"},
+		{"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "--allow-empty", "-m", "first"},
+		{"tag", "v1.0.0"},
+	} {
+		if out, err := exec.Command(realGit, append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+
+	archive, _ := m.archive(t, "tool", map[string]string{"tool": script})
+
+	for name, version := range map[string]string{
+		"branch": "from = \"git-branch\"\nbranch = \"main\"\n",
+		"tags":   "from = \"git-tags\"\nstrip_prefix = \"v\"\n",
+	} {
+		path := filepath.Join(m.fixtures, name+".toml")
+		must(t, os.WriteFile(path, []byte(fmt.Sprintf(
+			"[package]\nname = %q\n[version]\n%srepo = \"file://%s\"\n"+
+				"[[artifact]]\nurl = \"file://%s\"\nbin = [{ path = \"tool\", name = %q }]\n",
+			name, version, repo, archive, name,
+		)), 0o644))
+
+		_, err := m.run(t, "", "add", path)
+		must(t, err)
+	}
+
+	// This git writes its arguments to a file and runs the real one.
+	bin, calls := t.TempDir(), filepath.Join(t.TempDir(), "calls")
+	must(t, os.WriteFile(filepath.Join(bin, "git"), []byte(
+		"#!/bin/sh\necho \"$*\" >> '"+calls+"'\nexec '"+realGit+"' \"$@\"\n",
+	), 0o755))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	// outdated looks up the latest version and the newest one that is old enough.
+	if out, err := m.run(t, "", "outdated"); err != nil {
+		t.Fatalf("outdated: %v\n%s", err, out)
+	}
+
+	ran, err := os.ReadFile(calls)
+	must(t, err)
+
+	for _, command := range []string{"clone ", "ls-remote "} {
+		if got := strings.Count(string(ran), command); got != 1 {
+			t.Errorf("outdated ran git %s%d times, want 1:\n%s", command, got, ran)
+		}
 	}
 }
 

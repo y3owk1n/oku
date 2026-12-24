@@ -467,8 +467,11 @@ func (r *Resolver) listing(
 		return r.list(ctx, v, all)
 	}
 
-	// A list for MinAge holds publish times, which some sources read apart.
-	key := fmt.Sprintf("%#v %t", v, r.MinAge > 0)
+	key := fmt.Sprintf("%#v", v)
+	// npmVersions reads the publish times only when MinAge needs them.
+	if v.From == manifest.FromNPM {
+		key += " " + r.MinAge.String()
+	}
 
 	m.mu.Lock()
 
