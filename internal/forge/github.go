@@ -92,6 +92,16 @@ func (g *github) Head(ctx context.Context, repo string) (string, error) {
 	return strings.TrimSpace(string(sha)), err
 }
 
+func (g *github) OnDefault(ctx context.Context, repo, commit string) (bool, error) {
+	var found struct {
+		Status string `json:"status"`
+	}
+
+	err := g.json(ctx, "/repos/"+repo+"/compare/HEAD..."+commit+"?per_page=1", &found)
+
+	return found.Status == "behind" || found.Status == "identical", err
+}
+
 func (g *github) File(ctx context.Context, repo, commit, path string) ([]byte, error) {
 	ctx = fixed(ctx, commit)
 

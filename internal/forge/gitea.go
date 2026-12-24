@@ -81,6 +81,17 @@ func (g *gitea) Head(ctx context.Context, repo string) (string, error) {
 	return found[0].SHA, nil
 }
 
+func (g *gitea) OnDefault(ctx context.Context, repo, commit string) (bool, error) {
+	var found struct {
+		// Total counts the commits that the default branch does not have.
+		Total *int `json:"total_commits"`
+	}
+
+	err := g.json(ctx, repo, "/compare/HEAD..."+commit, &found)
+
+	return found.Total != nil && *found.Total == 0, err
+}
+
 func (g *gitea) File(ctx context.Context, repo, commit, path string) ([]byte, error) {
 	return g.get(fixed(ctx, commit), repo, "/raw/"+path+"?ref="+url.QueryEscape(commit))
 }

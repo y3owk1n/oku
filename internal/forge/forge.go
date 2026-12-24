@@ -58,6 +58,10 @@ type Forge interface {
 	Home(repo string) string
 	// Head returns the newest commit of the default branch.
 	Head(ctx context.Context, repo string) (string, error)
+	// OnDefault reports whether commit is on the default branch. A host serves
+	// the commits of a repo's forks, or of its pull requests, as if they were in
+	// the repo.
+	OnDefault(ctx context.Context, repo, commit string) (bool, error)
 	// File returns the file at path in commit.
 	File(ctx context.Context, repo, commit, path string) ([]byte, error)
 	// Files lists the paths of the files in commit.
