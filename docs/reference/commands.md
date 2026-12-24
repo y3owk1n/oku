@@ -1043,8 +1043,9 @@ $ oku gc --keep 2
   store path shares counts as nothing, and a file that several deleted store
   paths share counts once.
 - The first `oku gc` after an upgrade shares the files of older store paths,
-  which reads each file once. It says how many store paths and what that saved,
-  and `--dry-run` says how many it would share:
+  which reads each file once. That includes store paths where an older oku on
+  macOS shared nothing. gc says how many store paths it shared and what that
+  saved, and `--dry-run` says how many it would share:
 
   ```
   $ oku gc
