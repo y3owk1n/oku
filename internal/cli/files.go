@@ -18,6 +18,7 @@ import (
 	"github.com/y3owk1n/oku/internal/expose"
 	"github.com/y3owk1n/oku/internal/list"
 	"github.com/y3owk1n/oku/internal/profile"
+	"github.com/y3owk1n/oku/internal/ref"
 	"github.com/y3owk1n/oku/internal/render"
 )
 
@@ -375,6 +376,20 @@ func (e env) resolveFiles(
 	return files, nil
 }
 
+// repoTree puts the files of the repo of r at commit in the store and returns
+// their directory.
+func (e env) repoTree(ctx context.Context, opts Options, r ref.Ref, commit string) (string, error) {
+	repo := r
+	repo.Fragment = ""
+
+	sum := sha256.Sum256([]byte(repo.String() + "@" + commit))
+	name := path.Base(repo.Location) + "-" + commit[:min(12, len(commit))] + "-" + hex.EncodeToString(sum[:])[:16]
+
+	return e.Store().Tree(name, func() ([]byte, int, error) {
+		return e.Fetcher(opts.Options).Archive(ctx, r, commit)
+	})
+}
+
 // placeTrees puts the files of each repo whose list holds [files] or [secrets]
 // in the store, at the commit oku read the list at, and points the entries at
 // them. A link then leads into the store, which gc keeps while a generation
@@ -385,39 +400,12 @@ func (e env) placeTrees(
 	files []listedFile,
 	secrets map[string]listedSecret,
 ) error {
-	trees := map[string]string{}
-
-	tree := func(remote *remoteList) (string, error) {
-		key := remote.ref.String() + "@" + remote.got.Commit
-		if dir, done := trees[key]; done {
-			return dir, nil
-		}
-
-		repo := remote.ref
-		repo.Fragment = ""
-
-		sum := sha256.Sum256([]byte(repo.String() + "@" + remote.got.Commit))
-		name := path.Base(repo.Location) + "-" + remote.got.Commit[:min(12, len(remote.got.Commit))] +
-			"-" + hex.EncodeToString(sum[:])[:16]
-
-		dir, err := e.Store().Tree(name, func() ([]byte, int, error) {
-			return e.Fetcher(opts.Options).Archive(ctx, remote.ref, remote.got.Commit)
-		})
-		if err != nil {
-			return "", err
-		}
-
-		trees[key] = dir
-
-		return dir, nil
-	}
-
 	for i, f := range files {
 		if f.remote == nil {
 			continue
 		}
 
-		dir, err := tree(f.remote)
+		dir, err := e.repoTree(ctx, opts, f.remote.ref, f.remote.got.Commit)
 		if err != nil {
 			return fmt.Errorf("files.%q: %w", f.file.Target, err)
 		}
@@ -430,7 +418,7 @@ func (e env) placeTrees(
 			continue
 		}
 
-		dir, err := tree(s.remote)
+		dir, err := e.repoTree(ctx, opts, s.remote.ref, s.remote.got.Commit)
 		if err != nil {
 			return fmt.Errorf("secrets.%s: %w", name, err)
 		}

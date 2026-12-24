@@ -55,6 +55,8 @@ type merger struct {
 	// With refresh, merge reads includes at their newest commit, and takes
 	// changed content once refresh accepts it.
 	refresh listReview
+	// tree returns a directory with the files of a repo at a commit.
+	tree func(r ref.Ref, commit string) (string, error)
 	// project is set for a project list, which may not place files.
 	project  string
 	packages map[string]listed
@@ -118,9 +120,8 @@ func (e env) lockPlatforms(
 	return platforms, strict
 }
 
-// listReview accepts or refuses the new content of an included list at r.
-// before is the content oku.lock pinned, or nil when oku cannot read it again.
-type listReview func(r ref.Ref, before, after []byte) error
+// listReview accepts or refuses what changed in the included list at r.
+type listReview func(r ref.Ref, change listChange) error
 
 // loadList reads the global list and merges its includes under it. An included
 // list is read at the commit oku.lock pinned and must still have the pinned
@@ -151,6 +152,7 @@ func (e env) loadList(
 		fetcher:  e.Fetcher(opts.Options),
 		locked:   locked,
 		refresh:  refresh,
+		tree:     func(r ref.Ref, commit string) (string, error) { return e.repoTree(ctx, opts, r, commit) },
 		project:  e.Project,
 		packages: map[string]listed{},
 		files:    map[fileKey]listedFile{},
@@ -296,17 +298,21 @@ func (m *merger) merge(
 			)
 		}
 
-		if !local && m.refresh != nil && pinned.SHA256 != "" && pinned.SHA256 != digest {
-			var before []byte
+		sub, err := list.Parse(fetched.Data, r.String())
+		if err != nil {
+			return err
+		}
 
-			if pinned.Commit != "" {
-				if old, err := m.fetcher.Fetch(m.ctx, r, pinned.Commit, ref.List); err == nil {
-					before = old.Data
-				}
+		if !local && m.refresh != nil && pinned.SHA256 != "" {
+			change, err := m.changeOf(r, pinned, fetched, sub, digest)
+			if err != nil {
+				return fmt.Errorf("include %s: %w", r, err)
 			}
 
-			if err := m.refresh(r, before, fetched.Data); err != nil {
-				return err
+			if change.any() {
+				if err := m.refresh(r, change); err != nil {
+					return err
+				}
 			}
 		}
 
@@ -319,11 +325,6 @@ func (m *merger) merge(
 			Commit: fetched.Commit,
 			SHA256: digest,
 		})
-
-		sub, err := list.Parse(fetched.Data, r.String())
-		if err != nil {
-			return err
-		}
 
 		subDir, subRemote := "", &remoteList{ref: r, got: fetched}
 		if r.Kind == ref.File {

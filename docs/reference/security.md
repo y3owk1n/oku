@@ -438,6 +438,24 @@ the included list git+https://example.com/machines#base.toml changed since oku.l
 ? take the change? y/N
 ```
 
+`oku update` also compares each file that the list places with `link`, `render`
+or `secret`. It reads the file at the pinned commit and at the new commit, and
+shows the changed lines before the same question:
+
+```
+files of the included list git+https://example.com/machines#base.toml changed since oku.lock was written:
+  files/zshrc changed
+     export EDITOR=vim
+    -alias ls="ls -G"
+    +alias ls="eza"
+```
+
+- When the list links to a folder, oku compares each file in the folder. It
+  follows a link that stays inside the repo.
+- When the list starts to place a file, oku shows the whole file.
+- oku names a changed file that is encrypted or not text, and shows no lines of
+  it.
+- oku does not ask about a changed file that the list does not place.
 - A no changes nothing.
 - Without a terminal it stops. `--yes` takes the change and says so.
 - A list at a URL has no commit, so oku cannot read the version it pinned.
