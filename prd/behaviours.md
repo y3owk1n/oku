@@ -1712,6 +1712,12 @@ order step in `prd/product.md`.
   `profile.ps1` and `Microsoft.<host>_profile.ps1` under `.config/powershell`,
   `Documents/PowerShell` and `Documents/WindowsPowerShell`, with `Documents`
   where Windows records it, which OneDrive may move.
+- B606 [11] `oku doctor` writes two identical files in the store, shares them as
+  an install does and deletes them, and notes when they did not become one copy
+  on disk. It notes the store paths whose files `oku gc` can still share. It
+  also notes when `oku gc` would delete at least 50 store paths and over half of
+  all, and when only old generations use that many and `config.toml` has no
+  `[gc]`. None of these is a problem, so none changes the exit code.
 - B92 [11] `oku self update` replaces the oku binary after verifying its
   signature.
 - B425 [11] `oku self update --nightly` checks the nightly's signed
