@@ -29,6 +29,9 @@ const (
 	shareMin = 8192
 	// shareSuffix names the temporary file that replaces a file of a store path.
 	shareSuffix = ".oku-share"
+	// noneShared is the record of a store path that shares no file. An older oku
+	// wrote an empty one, also when it wrongly shared nothing on macOS.
+	noneShared = "none\n"
 )
 
 // Shared is one file of a store path whose content lives under LinksDir.
@@ -139,6 +142,10 @@ func (s *Store) share(path string, known map[string]string) (int64, error) {
 		return saved, nil
 	}
 
+	if record.Len() == 0 {
+		record.WriteString(noneShared)
+	}
+
 	records := filepath.Join(sh.links, recordsDir)
 	if err := os.MkdirAll(records, 0o755); err != nil {
 		return saved, fmt.Errorf("share %s: %w", filepath.Base(path), err)
@@ -152,7 +159,7 @@ func (s *Store) share(path string, known map[string]string) (int64, error) {
 }
 
 // Unshared returns the store paths with a file large enough to share that have
-// not been through Share, which are those from before oku shared files.
+// not been through Share, or whose record is empty.
 func (s *Store) Unshared() ([]string, error) {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -168,7 +175,8 @@ func (s *Store) Unshared() ([]string, error) {
 			continue
 		}
 
-		if exists(filepath.Join(s.dir, LinksDir, recordsDir, entry.Name())) || !hasBig(path) {
+		record, err := os.Stat(filepath.Join(s.dir, LinksDir, recordsDir, entry.Name()))
+		if err == nil && record.Size() > 0 || !hasBig(path) {
 			continue
 		}
 

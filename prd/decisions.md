@@ -1586,8 +1586,13 @@ held.
 
 Some files keep their own copy. A clone or hard link of a file with extended
 attributes would carry another file's attributes, so such a file is not
-shared. Linux's `security.` attributes are the exception, since the kernel sets
-them by path. A
+shared. The attributes the kernel sets are the exception. Linux sets
+`security.` ones by path. macOS sets `com.apple.provenance` on the files that a
+tracked app writes, and ignores a call to remove it. Until 2026-12-24 that
+attribute stopped sharing on macOS. On that day one store had 583 store paths
+with an empty record and 9.5 GB of identical files in them. oku now writes
+`none` in the record of a store path that shares nothing, so `gc` shares only
+the store paths whose record is empty. A
 repo's files for `[files]` are not shared, since the home links into them. On
 Windows a program or library, any file that starts with `MZ`, is not shared,
 since Windows refuses to delete a hard link to a program that runs. Go's

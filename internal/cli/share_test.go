@@ -242,6 +242,52 @@ func TestB364GCSharesTheFilesOfOlderStorePaths(t *testing.T) {
 	}
 }
 
+// oldCopies turns the store into one whose store paths each hold their own copy
+// of the blob, with the empty records of an oku that shared nothing.
+func (m machine) oldCopies(t *testing.T, names ...string) {
+	t.Helper()
+
+	links := filepath.Join(m.data, "store", ".links")
+	must(t, removeAll(links))
+	must(t, os.MkdirAll(filepath.Join(links, "paths"), 0o755))
+
+	for _, name := range names {
+		path := m.blobOf(t, name)
+		must(t, writable(filepath.Dir(path)))
+		must(t, os.Remove(path))
+		must(t, os.WriteFile(path, []byte(blob), 0o755))
+
+		storePath := filepath.Dir(filepath.Dir(path))
+		must(t, os.WriteFile(filepath.Join(links, "paths", filepath.Base(storePath)), nil, 0o644))
+	}
+}
+
+func TestB364GCSharesAStorePathWithAnEmptyRecord(t *testing.T) {
+	m := newMachine(t)
+
+	for _, name := range []string{"one", "two"} {
+		_, err := m.run(t, "", "add", m.blobManifest(t, name))
+		must(t, err)
+	}
+
+	m.oldCopies(t, "one", "two")
+
+	out, err := m.run(t, "", "gc")
+	must(t, err)
+
+	saved := status.Size(int64(len(blob)))
+	if !strings.Contains(out, "shared the identical files of 2 store paths ("+saved+")") {
+		t.Fatalf("gc does not share store paths with an empty record:\n%s", out)
+	}
+
+	out, err = m.run(t, "", "gc", "--dry-run")
+	must(t, err)
+
+	if strings.Contains(out, "would share") {
+		t.Fatalf("a second gc shares again:\n%s", out)
+	}
+}
+
 func TestB365CachePushWritesASharedFileWithItsOwnMode(t *testing.T) {
 	m := newMachine(t)
 	dir := filepath.Join(filepath.Dir(m.fixtures), "served")
