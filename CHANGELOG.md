@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.19.0](https://github.com/y3owk1n/oku/compare/v0.18.5...v0.19.0) (2026-12-24)
+
+
+### Features
+
+* **doctor:** check that the store shares files, and count old paths ([#528](https://github.com/y3owk1n/oku/issues/528)) ([1ef426f](https://github.com/y3owk1n/oku/commit/1ef426f8bf8ef02df336e3e31c954ef759b042bd))
+* **gc:** delete old generations by a rule in config.toml ([#526](https://github.com/y3owk1n/oku/issues/526)) ([12cd790](https://github.com/y3owk1n/oku/commit/12cd790a2cbd2db09c91339bbb234ae7327fa828))
+* **hook:** run a package's completions on the first Tab ([#547](https://github.com/y3owk1n/oku/issues/547)) ([bd94590](https://github.com/y3owk1n/oku/commit/bd945900378b221fe329da60979660452e74b234))
+* **resolve:** take a version that starts with the v of its tag ([#534](https://github.com/y3owk1n/oku/issues/534)) ([b605724](https://github.com/y3owk1n/oku/commit/b605724e0c0c74a755ce54234946c1fc66111126))
+* **schema:** release a JSON Schema for oku.toml and manifests ([#551](https://github.com/y3owk1n/oku/issues/551)) ([5dc5218](https://github.com/y3owk1n/oku/commit/5dc52187f57ec9473da06c723eb95c62ea03de1d))
+* **sync:** name the changes of oku.lock in a dry run and a diff ([#527](https://github.com/y3owk1n/oku/issues/527)) ([17a062a](https://github.com/y3owk1n/oku/commit/17a062a9d8a9ab46e99ac1431fe9bc68617a4a3d))
+
+
+### Bug Fixes
+
+* **build:** ask about each part of a manifest that needs approval ([#540](https://github.com/y3owk1n/oku/issues/540)) ([5702e88](https://github.com/y3owk1n/oku/commit/5702e8894f931f98c1630d66f4cffbe36fb51a4e))
+* **cli:** print control characters in lists and locks as text ([#541](https://github.com/y3owk1n/oku/issues/541)) ([2d6cb8f](https://github.com/y3owk1n/oku/commit/2d6cb8fcb8831cf14017645ad2c776ba61bb1c9c))
+* **forge:** count a release's age from its newest file ([#545](https://github.com/y3owk1n/oku/issues/545)) ([83cf3c6](https://github.com/y3owk1n/oku/commit/83cf3c6bddc242ad0b3824fd25efb396d4d301e6))
+* **host:** accept only package names in [host] ([#535](https://github.com/y3owk1n/oku/issues/535)) ([d1d0334](https://github.com/y3owk1n/oku/commit/d1d0334b579541f954460061e39fb12b9cc54c09))
+* **install:** check the age of a release named like a prefix pin ([#544](https://github.com/y3owk1n/oku/issues/544)) ([b363ab5](https://github.com/y3owk1n/oku/commit/b363ab5c6493fb5d1ba434acb09869a13a5770a4))
+* **manifest:** give the same error on every run ([#532](https://github.com/y3owk1n/oku/issues/532)) ([0d38f94](https://github.com/y3owk1n/oku/commit/0d38f94e7813387f8d876a8777d74d1ff17a9c1c))
+* **manifest:** refuse a dep version or bin args of the wrong type ([#550](https://github.com/y3owk1n/oku/issues/550)) ([cc3b8db](https://github.com/y3owk1n/oku/commit/cc3b8db886decb7f4f9576b193ecd41993ece23b))
+* **network:** check every host that git and git-lfs connect to ([#543](https://github.com/y3owk1n/oku/issues/543)) ([3bd39ad](https://github.com/y3owk1n/oku/commit/3bd39adb4c43ec9204bbcaad3372180622856020))
+* **project:** ask about the sources in a project's own manifests ([#539](https://github.com/y3owk1n/oku/issues/539)) ([1bda792](https://github.com/y3owk1n/oku/commit/1bda79292e1ec5d3aebeea0d021494605dc33136))
+* **project:** check the manifests that a project's oku.lock holds ([#537](https://github.com/y3owk1n/oku/issues/537)) ([c0ead3f](https://github.com/y3owk1n/oku/commit/c0ead3fe9212363b4f1dd72fa53face2e7e8eebe))
+* **project:** refuse a pinned commit that is not on the default branch ([#538](https://github.com/y3owk1n/oku/issues/538)) ([2946b2e](https://github.com/y3owk1n/oku/commit/2946b2e16d0ff293838eb539e4f49bc4cc708903))
+* **project:** stop a cloned project from choosing what git runs ([#536](https://github.com/y3owk1n/oku/issues/536)) ([114e35a](https://github.com/y3owk1n/oku/commit/114e35a2486dd3c3628bf1a194c15f9b7d2684f6))
+* **shell:** run wrapped programs in oku shell and oku run on Windows ([#549](https://github.com/y3owk1n/oku/issues/549)) ([771a6a5](https://github.com/y3owk1n/oku/commit/771a6a559fdc52a1eb2a4da5ffc6f7a2dff4812d))
+* **store:** share identical files on macOS again ([#522](https://github.com/y3owk1n/oku/issues/522)) ([3af65c8](https://github.com/y3owk1n/oku/commit/3af65c8bc139f184e4e6d8c4524a1c80c0a8b729))
+* **trust:** ask before oku opens a path on another machine ([#546](https://github.com/y3owk1n/oku/issues/546)) ([110cd7d](https://github.com/y3owk1n/oku/commit/110cd7d4a179350d38d06fe8207b22c78d03e40d))
+* **update:** show the changed files of an included list and ask ([#542](https://github.com/y3owk1n/oku/issues/542)) ([eee9486](https://github.com/y3owk1n/oku/commit/eee9486d838c88c09cfa0f1785c2aa491098446b))
+* **update:** warn when upstream replaced a file at the same version ([#524](https://github.com/y3owk1n/oku/issues/524)) ([d982649](https://github.com/y3owk1n/oku/commit/d982649c897d1df5787a367c65fa93e2d24a1134))
+* **windows:** complete programs from their packages' completion files ([#548](https://github.com/y3owk1n/oku/issues/548)) ([b2a1f81](https://github.com/y3owk1n/oku/commit/b2a1f814d25f4c7c6241747588c4ff6089b623b8))
+
+
+### Performance Improvements
+
+* **du:** scan four store paths at once ([#533](https://github.com/y3owk1n/oku/issues/533)) ([5341ddd](https://github.com/y3owk1n/oku/commit/5341ddd4eebd935b3d8ccc104a7a2020d337b411))
+* **outdated:** run git once for each git source ([#525](https://github.com/y3owk1n/oku/issues/525)) ([845a1c9](https://github.com/y3owk1n/oku/commit/845a1c99a307bd3ae2ffbc4f10c24980a9c4f416))
+
 ## [0.18.5](https://github.com/y3owk1n/oku/compare/v0.18.4...v0.18.5) (2026-11-11)
 
 
