@@ -145,6 +145,8 @@ func (e Installer) Fetcher(opts Options) *ref.Fetcher {
 	// the API, so a test's github.com belongs here too.
 	f.Hosts.GitHubWeb = opts.GitHubWeb
 	f.Hosts.Trusted = e.ForgeHosts
+	// The lock of a project came with it. The global lock is the user's own.
+	f.CheckPins = e.Project != ""
 
 	return f
 }

@@ -215,6 +215,19 @@ with `--bin`. See [Fix a wrong pick](guides/add-packages.md#fix-a-wrong-pick-wit
 | `fetch git+https://...: no such repo, or git cannot read it without a login` | Check the URL. For a private repo, give git a login, such as a credential helper or an SSH key and a `git+ssh://` ref. |
 | `download <url>: server returned 404 Not Found` | The manifest names a file that the release does not have, often for an older `@version`. `oku add <ref> --dry-run` finds this before anything installs. |
 
+## A pinned commit is not on the default branch
+
+```
+oku: tool: oku.lock pins commit 3b18e5... of acme/tool, which is not on its default branch
+```
+
+In a project, oku installs only from commits that are on the default branch of
+their repo. Either the repo rewrote its history, or someone put the commit of a
+fork in `oku.lock`. `git log -p oku.lock` shows who changed the line.
+`oku update tool` pins the newest commit. For an included list, run `oku update`
+with no names. See
+[Trusted sources](reference/security.md#trusted-sources).
+
 ## The manifest changed since oku.lock was written
 
 ```

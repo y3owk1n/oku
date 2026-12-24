@@ -389,6 +389,17 @@ manifest for that ref, and oku asks again when the manifest changes. `oku allow`
 does not ask. It trusts the manifest and prints the same lines. A manifest that
 oku inferred on this machine needs no question.
 
+GitHub, GitLab and Codeberg serve the commits of a fork or a pull request under
+the original repo too. A project's `oku.lock` could pin one, and its manifest
+would be one that the owner never published. In a project, oku asks the host
+once per pinned commit whether the commit is on the default branch. oku stops
+when it is not, with `--yes` too. For a `git+` ref on a host whose API oku does
+not know, oku fetches the commits of that branch with git, without their files.
+
+oku also stops when a repo rewrote its history and dropped the pinned commit.
+`oku update` then pins the newest commit. oku does not check the global
+`oku.lock`, which is yours.
+
 You trust a source without being asked when you:
 
 - type it, as in `oku add github:acme/tool`
@@ -818,6 +829,3 @@ mistake, not malware on your account.
   appeared while the step ran on Linux before 7.1. The sandbox blocks the ways
   that [The build sandbox](sandbox.md) lists, not every way.
 - A cache key you trusted that signs something malicious.
-- A commit in a project's `oku.lock` that exists only in a fork. GitHub serves
-  the commits of a fork under the original repo too. Such a pin can name a
-  manifest that the owner of the repo never published.

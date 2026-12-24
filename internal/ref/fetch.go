@@ -43,6 +43,9 @@ type Fetcher struct {
 	// Found is the folder of records that say which path held a forge ref's file
 	// at a full commit SHA, when it was not the first path oku tried.
 	Found string
+	// CheckPins refuses a pinned commit that is not on the default branch of its
+	// repo. oku only pins commits of that branch itself.
+	CheckPins bool
 }
 
 // Fetched is a file plus where it came from.
@@ -155,6 +158,10 @@ func (f *Fetcher) fetchForge(
 		case err != nil:
 			return Fetched{}, fmt.Errorf("resolve %s: %w", r, err)
 		}
+
+		f.pinned(r, commit)
+	} else if err := f.checkPin(ctx, r, commit); err != nil {
+		return Fetched{}, err
 	}
 
 	paths := t.paths(r.Fragment)
@@ -302,9 +309,19 @@ func (f *Fetcher) fetchGit(
 	}
 	defer release()
 
+	if commit != "" {
+		if err := f.checkPin(ctx, r, commit); err != nil {
+			return Fetched{}, err
+		}
+	}
+
 	dir, head, err := f.checkout(ctx, r, commit)
 	if err != nil {
 		return Fetched{}, err
+	}
+
+	if commit == "" {
+		f.pinned(r, head)
 	}
 
 	// A fragment is a path. fetchGit looks up a bare name, such as "ripgrep", the

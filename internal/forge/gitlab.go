@@ -114,6 +114,17 @@ func (g *gitlab) Head(ctx context.Context, repo string) (string, error) {
 	return found.ID, nil
 }
 
+func (g *gitlab) OnDefault(ctx context.Context, repo, commit string) (bool, error) {
+	var base struct {
+		ID string `json:"id"`
+	}
+
+	// The newest commit that both have is commit itself when the branch holds it.
+	_, err := g.json(ctx, g.project(repo)+"/repository/merge_base?refs%5B%5D=HEAD&refs%5B%5D="+commit, &base)
+
+	return base.ID == commit, err
+}
+
 func (g *gitlab) File(ctx context.Context, repo, commit, path string) ([]byte, error) {
 	body, _, err := g.get(
 		fixed(ctx, commit),

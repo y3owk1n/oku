@@ -1403,6 +1403,11 @@ order step in `prd/product.md`.
   names needs one. The answer covers that exact manifest for that ref, and oku
   keeps a sha256 of both in `trust/sources.toml`. A manifest that oku inferred on
   this machine needs no question.
+- B614 [7] In a project, oku refuses a commit in `oku.lock` that is not on the
+  default branch of its repo, for a manifest, a dep and an included list, with
+  `--yes` too. The error names the commit and `oku update`. oku asks the host
+  once per commit and keeps a yes in the cache. It asks nothing about a commit
+  that it pinned itself on this machine, or about the global lock.
 - B324 [7] The hook sets `OKU_PROJECT` to the project's directory while the
   project applies, and removes it outside one or when the project does not
   apply. `oku exec` sets it for its command in a project.
