@@ -221,8 +221,12 @@ func depsOf(m *manifest.Manifest) []manifest.Dep {
 // It is empty for a file and for a URL of this machine. install.CheckURLs
 // limits those.
 func urlOrigin(raw string) origin {
-	host := netpolicy.GitHost(raw)
-	if host == "" || netpolicy.Local(host) {
+	host, err := netpolicy.GitHost(raw)
+
+	switch {
+	case err != nil:
+		return origin{name: raw}
+	case host == "" || netpolicy.Local(host):
 		return origin{}
 	}
 

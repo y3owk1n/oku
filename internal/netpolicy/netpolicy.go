@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -184,9 +185,9 @@ func (p Policy) resolves(ctx context.Context, host string) error {
 // CheckURL refuses a URL that the policy would not connect to, for a program
 // such as git that makes its own connections. A path or a file URL passes.
 func (p Policy) CheckURL(ctx context.Context, rawURL string) error {
-	host := GitHost(rawURL)
-	if host == "" {
-		return nil
+	host, err := GitHost(rawURL)
+	if err != nil || host == "" {
+		return err
 	}
 
 	if err := p.checkHost(host); err != nil {
@@ -196,30 +197,65 @@ func (p Policy) CheckURL(ctx context.Context, rawURL string) error {
 	return p.resolves(ctx, host)
 }
 
-// GitHost is the host of a URL that git accepts, or "" for a local one. Git
-// takes "user@host:path" for ssh as well as URLs.
-func GitHost(rawURL string) string {
+// GitHost is the host of a URL that git accepts, or "" for a path or a file URL.
+// Git takes "user@host:path" for ssh as well as URLs. GitHost returns an error
+// for a URL without a host, and for one that starts with a transport such as
+// "http::", since git then connects to the URL after it.
+func GitHost(rawURL string) (string, error) {
+	noHost := fmt.Errorf("%q names no host", rawURL)
+
+	if transportRe.MatchString(rawURL) {
+		return "", fmt.Errorf("%q names a git transport, and oku takes only a URL or a path", rawURL)
+	}
+
+	before, _, colon := strings.Cut(rawURL, ":")
+
+	switch {
+	case strings.TrimSpace(rawURL) != rawURL:
+		return "", noHost
 	// A one-letter scheme is a Windows drive.
-	if u, err := url.Parse(rawURL); err == nil && len(u.Scheme) > 1 {
-		if u.Scheme == "file" {
-			return ""
+	case !colon, strings.Contains(before, "/"), len(before) == 1 && before != "[":
+		return "", nil
+	case strings.EqualFold(before, "file"):
+		return "", nil
+	case strings.Contains(rawURL, "://"):
+		u, err := url.Parse(rawURL)
+		if err != nil {
+			return "", err
 		}
 
-		return u.Hostname()
+		if u.Hostname() == "" {
+			return "", noHost
+		}
+
+		return u.Hostname(), nil
 	}
 
-	before, _, ok := strings.Cut(rawURL, ":")
-	if !ok || strings.Contains(before, "/") || len(before) < 2 {
-		return ""
+	// Git also reads "user@[::1]:path" and "[user@host:port]:path".
+	host := before
+	if open := strings.IndexByte(rawURL, '['); open >= 0 && (open == 0 || rawURL[open-1] == '@') {
+		inside, _, closed := strings.Cut(rawURL[open+1:], "]:")
+		if !closed {
+			return "", noHost
+		}
+
+		host = inside
 	}
 
-	_, host, found := strings.Cut(before, "@")
-	if !found {
-		host = before
+	host = host[strings.LastIndexByte(host, '@')+1:]
+	if strings.Count(host, ":") == 1 {
+		host, _, _ = strings.Cut(host, ":")
 	}
 
-	return strings.Trim(host, "[]")
+	if host == "" {
+		return "", noHost
+	}
+
+	return host, nil
 }
+
+// transportRe matches the "name::" that makes git run git-remote-name.
+var transportRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+.-]*::`)
 
 type proxyKey struct{}
 

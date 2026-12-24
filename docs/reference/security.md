@@ -290,6 +290,9 @@ project `oku.toml` cannot change it, so a repo you clone cannot either.
   host.
 - oku checks the address it connects to, after DNS, on every redirect. When a
   second lookup of a name gives a private address, oku does not connect.
+- oku refuses a git URL that starts with a transport, such as
+  `http::https://example.org/x`. Git would connect to a host that oku did not
+  check.
 - `private` names the hosts that may resolve to a private address. The hosts
   of `caches` and `[forge] hosts` may already. `deny_private = false` turns the
   check off.
@@ -325,6 +328,10 @@ What it does not cover:
 - oku checks a git URL before it runs `git`, and git follows no http
   redirect. An `insteadOf` in your git config that sends the URL elsewhere is
   your own, and oku does not check where it leads.
+- When your git config runs git-lfs, oku lets it download only the files that a
+  list places and the source of a build. git-lfs then asks the repo's own server
+  and ignores the server that `.lfsconfig` names. The repo's server returns the
+  address of each file, and oku does not check that address.
 - A build step with the network on runs its own tool, and `[network]` does
   not reach it. That covers a `vendor` step, a `run` step with
   `network = true`, and an npm install script. See [Sandbox](sandbox.md).

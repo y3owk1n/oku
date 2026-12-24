@@ -19,7 +19,37 @@ import (
 // Git runs in the root folder, so a path in args must be absolute. In the
 // current folder git would read the config of the repo there, which can name a
 // program to run. A folder of a cloned project can look like a bare repo.
+//
+// git-lfs downloads nothing, since a repo's .lfsconfig can name any server. Use
+// SourceCommand for a repo whose LFS files oku needs.
 func Command(ctx context.Context, args ...string) *exec.Cmd {
+	cmd := command(ctx, args...)
+	cmd.Env = append(cmd.Env, "GIT_LFS_SKIP_SMUDGE=1")
+
+	return cmd
+}
+
+// SourceCommand is Command for the repo at url, with git-lfs. git-lfs asks the
+// repo's own server and ignores the server that .lfsconfig names.
+func SourceCommand(ctx context.Context, url string, args ...string) *exec.Cmd {
+	// For a file URL git-lfs wants a remote too, and oku's clones have none.
+	return command(ctx, append([]string{"-c", "lfs.url=" + lfsURL(url), "-c", "remote.origin.url=" + url}, args...)...)
+}
+
+// lfsURL is where git-lfs looks for the files of the repo at url when no config
+// says so.
+func lfsURL(url string) string {
+	switch {
+	case strings.HasPrefix(url, "https://"), strings.HasPrefix(url, "http://"):
+		return strings.TrimSuffix(strings.TrimSuffix(url, "/"), ".git") + ".git/info/lfs"
+	case filepath.IsAbs(url):
+		return "file:///" + strings.TrimPrefix(filepath.ToSlash(url), "/")
+	}
+
+	return url
+}
+
+func command(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", append([]string{
 		"-c", "http.followRedirects=false", "-c", "safe.bareRepository=explicit",
 	}, args...)...)

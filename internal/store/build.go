@@ -626,7 +626,7 @@ func (s *Store) fetchSource(
 			{"-C", src, "fetch", "--quiet", "--depth", "1", "--", source.Git, commit},
 			{"-C", src, "checkout", "--quiet", "FETCH_HEAD"},
 		} {
-			if out, err := gitcmd.Command(ctx, args...).CombinedOutput(); err != nil {
+			if out, err := gitcmd.SourceCommand(ctx, source.Git, args...).CombinedOutput(); err != nil {
 				return fetchedSource{}, fmt.Errorf(
 					"git %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)),
 				)
@@ -651,7 +651,7 @@ func (s *Store) fetchSource(
 
 		defer status.Start(ctx, "cloning %s", source.Git)()
 
-		cmd := gitcmd.Command(ctx, append(args, "--", source.Git, src)...)
+		cmd := gitcmd.SourceCommand(ctx, source.Git, append(args, "--", source.Git, src)...)
 
 		if out, err := cmd.CombinedOutput(); err != nil {
 			return fetchedSource{}, fmt.Errorf(
