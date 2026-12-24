@@ -80,11 +80,11 @@ this machine to find the executable, so run it where a release asset exists.`,
 				}
 
 				e.runtimes = all.runtimes
-				text, err = write(cmd.Context(), opts, request{ref: r})
+				text, err = write(cmd.Context(), opts.InstallOptions, request{ref: r})
 			} else {
 				// A published manifest serves every platform, so init opens an
 				// asset for each, where add opens them for the lock's.
-				inferred, err = e.inferrer(opts).Manifest(
+				inferred, err = e.inferrer(opts.InstallOptions).Manifest(
 					cmd.Context(), r.Scheme, r.Location, platform.Host(),
 					infer.Options{Platforms: platform.All()},
 				)
@@ -418,7 +418,7 @@ func runBump(cmd *cobra.Command, opts Options, file, repo, prefix, to string) er
 		return err
 	}
 
-	release, err := e.resolver(opts).Pick(cmd.Context(), manifest.Version{
+	release, err := e.resolver(opts.InstallOptions).Pick(cmd.Context(), manifest.Version{
 		From: from, Repo: repo, StripPrefix: prefix,
 	}, to)
 	if err != nil {
@@ -610,7 +610,7 @@ func runManifestTest(
 	e.config, e.data, e.root = scratch+"/config", scratch+"/data", scratch+"/data"
 	out := cmd.OutOrStdout()
 
-	got, err := e.install(cmd.Context(), opts, request{
+	got, err := e.install(cmd.Context(), opts.InstallOptions, request{
 		ref:        r,
 		fromSource: m.BuildsOn(platform.Host()),
 		releaseAge: age,

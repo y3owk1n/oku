@@ -401,7 +401,7 @@ func (e env) placeTrees(
 			"-" + hex.EncodeToString(sum[:])[:16]
 
 		dir, err := e.store().Tree(name, func() ([]byte, int, error) {
-			return e.fetcher(opts).Archive(ctx, remote.ref, remote.got.Commit)
+			return e.fetcher(opts.InstallOptions).Archive(ctx, remote.ref, remote.got.Commit)
 		})
 		if err != nil {
 			return "", err

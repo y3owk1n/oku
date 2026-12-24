@@ -226,21 +226,6 @@ func repinned(sums []string) string {
 	return "repinned, new checksum on " + strings.Join(sums, ", ")
 }
 
-// newChecksums returns the platforms where was and now pin the same version of a
-// package with another checksum.
-func newChecksums(was, now lock.Package) []string {
-	var keys []string
-
-	for _, key := range slices.Sorted(maps.Keys(now.Platforms)) {
-		before, after := was.Platforms[key].SHA256, now.Platforms[key].SHA256
-		if before != "" && after != "" && before != after && was.VersionOn(key) == now.VersionOn(key) {
-			keys = append(keys, key)
-		}
-	}
-
-	return keys
-}
-
 // depPins is what the deps of one package pin for one ref.
 type depPins struct {
 	versions []string

@@ -99,7 +99,7 @@ func runPlan(cmd *cobra.Command, opts Options, args []string, flags planFlags) e
 				return p == platform.Host()
 			})
 
-			fetched, _, err := e.manifestData(cmd.Context(), opts, req)
+			fetched, _, err := e.manifestData(cmd.Context(), opts.InstallOptions, req)
 			if err != nil {
 				return notFound(arg, err)
 			}
@@ -186,7 +186,7 @@ func (e env) planAdd(
 	req request,
 	locked *lock.Lock,
 ) (planned, error) {
-	fetched, inferred, err := e.manifestData(ctx, opts, req)
+	fetched, inferred, err := e.manifestData(ctx, opts.InstallOptions, req)
 	if err != nil {
 		return planned{}, err
 	}
@@ -232,14 +232,14 @@ func (e env) planFrom(
 		req.lockOnly = req.lockOnly || !m.Supports(host)
 	}
 
-	m, release, _, _, err := e.pickRelease(ctx, opts, req, fetched)
+	m, release, _, _, err := e.pickRelease(ctx, opts.InstallOptions, req, fetched)
 	if err != nil {
 		return planned{}, err
 	}
 
 	// The plan stops where add would, at a version that OSV lists as malicious.
 	if ecosystem := osvEcosystems[req.ref.Kind]; ecosystem != "" {
-		if ids, err := e.osv(opts).Malicious(ctx, ecosystem, req.ref.Location, release.Version); err == nil && len(ids) > 0 {
+		if ids, err := e.osv(opts.InstallOptions).Malicious(ctx, ecosystem, req.ref.Location, release.Version); err == nil && len(ids) > 0 {
 			return planned{}, maliciousError(req.ref, release.Version, ids)
 		}
 	}
@@ -358,7 +358,7 @@ func (e env) planFrom(
 		}
 	}
 
-	auth := e.fetcher(opts).Hosts.AuthFor(m.Version.From, m.Version.Repo)
+	auth := e.fetcher(opts.InstallOptions).Hosts.AuthFor(m.Version.From, m.Version.Repo)
 	for _, url := range urls {
 		if err := e.store().As(auth).Reachable(ctx, url); err != nil {
 			return planned{}, err

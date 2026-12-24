@@ -150,7 +150,7 @@ func (e env) loadList(
 
 	m := &merger{
 		ctx:      ctx,
-		fetcher:  e.fetcher(opts),
+		fetcher:  e.fetcher(opts.InstallOptions),
 		locked:   locked,
 		refresh:  refresh,
 		project:  e.project,

@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"maps"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -14,10 +13,6 @@ import (
 	"github.com/y3owk1n/oku/internal/source"
 	"github.com/y3owk1n/oku/internal/ui"
 )
-
-func (e env) configPath() string {
-	return filepath.Join(e.config, source.FileName)
-}
 
 func newSourceCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -169,7 +164,7 @@ func newSearchCmd(opts Options) *cobra.Command {
 			}
 
 			term := strings.ToLower(args[0])
-			fetcher := e.fetcher(opts)
+			fetcher := e.fetcher(opts.InstallOptions)
 			out := cmd.OutOrStdout()
 			s := ui.For(out)
 			tab := s.Table("ref", "description")

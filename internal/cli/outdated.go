@@ -166,7 +166,7 @@ func (e env) newestOf(
 	// again would open release assets, which the version does not need.
 	text := []byte(pkg.Manifest)
 	if !pkg.Inferred || pkg.Manifest == "" {
-		fetched, err := e.fetcher(opts).Fetch(ctx, r, "", ref.Manifest)
+		fetched, err := e.fetcher(opts.InstallOptions).Fetch(ctx, r, "", ref.Manifest)
 		if err != nil {
 			return "", "", resolve.Release{}, err
 		}
@@ -203,14 +203,14 @@ func (e env) newestOf(
 		source = *m.Artifacts[i].Version
 	}
 
-	latest, err := e.resolver(opts).Pick(ctx, source, "")
+	latest, err := e.resolver(opts.InstallOptions).Pick(ctx, source, "")
 	if err != nil {
 		return "", "", resolve.Release{}, err
 	}
 
 	// When every version it allows waits for age, or the lock holds a newer one,
 	// update keeps the locked one.
-	newest, waiting, err := e.resolverAged(opts, age).PickWaiting(ctx, source, want)
+	newest, waiting, err := e.resolverAged(opts.InstallOptions, age).PickWaiting(ctx, source, want)
 	if waiting.Version != "" && (errors.Is(err, resolve.ErrTooNew) ||
 		err == nil && resolve.Compare(pkg.Version, newest.Version) > 0) {
 		newest, err = resolve.Release{Version: pkg.Version}, nil

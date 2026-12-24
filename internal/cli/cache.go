@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -24,32 +23,6 @@ import (
 
 // signingKeyFile holds the secret key that "oku cache push" signs with.
 const signingKeyFile = "signing.key"
-
-// substitute fills the store path prefix from the user's caches. It reports
-// whether the path is now in the store, and the entries it ignored.
-func (e env) substitute(ctx context.Context, prefix string) (bool, []string, error) {
-	config, err := source.Read(e.configPath())
-	if err != nil {
-		return false, nil, err
-	}
-
-	if len(config.Caches) == 0 {
-		return false, nil, nil
-	}
-
-	keys := make([]minisign.PublicKey, 0, len(config.TrustedKeys))
-
-	for _, text := range config.TrustedKeys {
-		var key minisign.PublicKey
-		if err := key.UnmarshalText([]byte(text)); err != nil {
-			return false, nil, fmt.Errorf("trusted key %s in %s: %w", text, e.configPath(), err)
-		}
-
-		keys = append(keys, key)
-	}
-
-	return e.store().Substitute(ctx, prefix, config.Caches, keys)
-}
 
 // editConfig reads config.toml, applies change and writes it back.
 func editConfig(change func(*source.Config) error) error {

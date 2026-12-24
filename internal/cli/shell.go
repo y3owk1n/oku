@@ -181,7 +181,7 @@ func openRefs(
 			e.runtimes = all.runtimes
 		}
 
-		got, err := e.install(cmd.Context(), opts, request{
+		got, err := e.install(cmd.Context(), opts.InstallOptions, request{
 			ref:          r,
 			releaseAge:   age,
 			asset:        chosen.asset,

@@ -132,7 +132,7 @@ func (e env) oldEnoughRelease(
 		latest.Published.Add(age).Local().Format("2006-01-02 15:04"),
 	)
 
-	picked, _, err := e.resolverAged(opts, age).PickWaiting(cmd.Context(), manifest.Version{
+	picked, _, err := e.resolverAged(opts.InstallOptions, age).PickWaiting(cmd.Context(), manifest.Version{
 		From: manifest.FromGitHubReleases, Repo: repo, StripPrefix: "v",
 	}, "")
 
@@ -146,7 +146,7 @@ func (e env) oldEnoughRelease(
 		return forge.Release{}, true, err
 	}
 
-	found, err := e.inferrer(opts).Tagged(cmd.Context(), repo, picked.Tag)
+	found, err := e.inferrer(opts.InstallOptions).Tagged(cmd.Context(), repo, picked.Tag)
 
 	return found, true, err
 }
@@ -211,7 +211,7 @@ func runSelfUpdate(cmd *cobra.Command, opts Options, check, exitCode, nightly, r
 
 	switch {
 	case nightly:
-		if found, err = e.inferrer(opts).Tagged(cmd.Context(), repo, nightlyTag); err != nil {
+		if found, err = e.inferrer(opts.InstallOptions).Tagged(cmd.Context(), repo, nightlyTag); err != nil {
 			return err
 		}
 
@@ -229,11 +229,11 @@ func runSelfUpdate(cmd *cobra.Command, opts Options, check, exitCode, nightly, r
 		newest = nightlyTag + " " + found.Commit[:7]
 		current = strings.HasSuffix(opts.Version, "-"+found.Commit[:7])
 	case to != "":
-		if found, err = e.inferrer(opts).Tagged(cmd.Context(), repo, to); err != nil {
+		if found, err = e.inferrer(opts.InstallOptions).Tagged(cmd.Context(), repo, to); err != nil {
 			return err
 		}
 	default:
-		if found, err = e.inferrer(opts).Latest(cmd.Context(), repo); err != nil {
+		if found, err = e.inferrer(opts.InstallOptions).Latest(cmd.Context(), repo); err != nil {
 			return err
 		}
 
