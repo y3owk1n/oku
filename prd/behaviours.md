@@ -1379,8 +1379,7 @@ order step in `prd/product.md`.
   name each source and ask once on a terminal. A no installs nothing, and
   without a terminal they refuse and name `oku allow` and `--yes`. A source is
   a forge owner or top group, the host of a URL or git ref, an npm scope, or
-  the package of any other registry. A path on this machine, `localhost` and
-  `127.0.0.1` need no trust.
+  the package of any other registry. `localhost` and `127.0.0.1` need no trust.
 - B472 [7] `oku allow`, `--yes`, a ref typed in `oku add`, and `[trust] sources`
   in `config.toml`, as an owner or one forge repo, trust a source. oku keeps
   what the user trusted in `trust/sources.toml` in the data directory.
@@ -1403,6 +1402,13 @@ order step in `prd/product.md`.
   names needs one. The answer covers that exact manifest for that ref, and oku
   keeps a sha256 of both in `trust/sources.toml`. A manifest that oku inferred on
   this machine needs no question.
+- B615 [7] For a manifest file that a project's list names, the trust question
+  names each source in the file: a download, a checksum file, a version source,
+  a git repo, a registry package or a dep. It covers an included list file too,
+  and each manifest or list file that such a file names. A URL on a forge counts
+  as its owner. A URL of npm, PyPI, crates.io or the Go module proxy counts as
+  its package. A source the user trusts needs no question. `oku add` of a
+  manifest file trusts the sources in it.
 - B614 [7] In a project, oku refuses a commit in `oku.lock` that is not on the
   default branch of its repo, for a manifest, a dep and an included list, with
   `--yes` too. The error names the commit and `oku update`. oku asks the host
