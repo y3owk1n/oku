@@ -2,6 +2,7 @@ package ref
 
 import (
 	"net/url"
+	"runtime"
 	"strings"
 
 	"github.com/y3owk1n/oku/internal/forge"
@@ -10,7 +11,8 @@ import (
 // Origin is who wrote what r points at, for source trust: the owner or top
 // group on a forge, the host of a URL or a git repo, or the package of a
 // registry, with an npm package's scope in place of its name. It is "" for a
-// ref on this machine, which needs no trust.
+// ref on this machine, which needs no trust, and for a path. Elsewhere says
+// whether a path is on another machine.
 func (r Ref) Origin() string {
 	switch r.Kind {
 	case Forge:
@@ -24,8 +26,14 @@ func (r Ref) Origin() string {
 		return r.Scheme + ":" + owner
 	case Git, HTTP:
 		u, err := url.Parse(r.Location)
-		if err != nil || u.Scheme == "file" || local(u.Hostname()) {
+
+		switch {
+		case err != nil:
+			return r.String()
+		case local(u.Hostname()):
 			return ""
+		case u.Hostname() == "":
+			return ShareHost(u.Path, runtime.GOOS)
 		}
 
 		return u.Hostname()

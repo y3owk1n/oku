@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/y3owk1n/oku/internal/list"
+	"github.com/y3owk1n/oku/internal/ref"
 	"github.com/y3owk1n/oku/internal/trust"
 )
 
@@ -105,9 +106,11 @@ func (e env) envFilesOfList() ([]byte, []string, error) {
 
 	var paths []string
 
+	// A file on another machine is in no repo of the project, and oku opens it
+	// only for a project that is allowed.
 	add := func(files []list.EnvFile) {
 		for _, f := range files {
-			if path := f.Abs(e.Project); !slices.Contains(paths, path) {
+			if path := f.Abs(e.Project); !slices.Contains(paths, path) && ref.Elsewhere(e.Project, path) == "" {
 				paths = append(paths, path)
 			}
 		}

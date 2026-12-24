@@ -2273,7 +2273,7 @@ func (e Installer) installDeps(
 			return set, fmt.Errorf("dep %s: %w", dep.Ref, err)
 		}
 
-		if base == "" && r.Kind == ref.File {
+		if base == "" && (r.Kind == ref.File || r.OnDisk() && !parent.Ref.OnDisk()) {
 			return set, fmt.Errorf(
 				"dep %s: a remote manifest cannot depend on a local path",
 				dep.Ref,
@@ -2425,6 +2425,10 @@ func (set depSet) buildOnly(first int) []string {
 // within reports whether path is dir or below it, after both follow their
 // links. A path that does not exist yet follows the links of its folder.
 func within(dir, path string) bool {
+	if ref.Elsewhere(dir, path) != "" {
+		return false
+	}
+
 	resolve := func(p string) string {
 		if real, err := filepath.EvalSymlinks(p); err == nil {
 			return real
@@ -2560,7 +2564,7 @@ func (e Installer) CheckURLs(opts Options, r ref.Ref, m *manifest.Manifest) erro
 // a local repo of the project only.
 func localURLs(r ref.Ref, m *manifest.Manifest, project string) error {
 	inProject := r.Kind == ref.File && project != "" && within(project, r.Location)
-	if !inProject && (r.Kind == ref.File || r.Kind == ref.Git && strings.HasPrefix(r.Location, "file://")) {
+	if !inProject && r.OnDisk() {
 		return nil
 	}
 

@@ -331,7 +331,7 @@ func (e env) trustTyped(r ref.Ref) error {
 	}
 
 	var names []string
-	for _, o := range originsOf(r) {
+	for _, o := range originsOf(e.Project, r) {
 		names = append(names, o.name)
 	}
 

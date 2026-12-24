@@ -1427,6 +1427,13 @@ order step in `prd/product.md`.
   question names who serves its downloads for this machine when that is not
   its source: the host, or on a shared host such as `github.com` the host and
   owner. Registry packages get no such line.
+- B625 [7] In a project's list, and in a manifest file that it names, a
+  `git+file://server/x` ref has the source `server`. On Windows a path on a
+  network share, such as `\\server\share\x`, has the same source, unless the
+  project is on that server. oku does not open the path before the user trusts
+  the source.
+- B626 [7] A remote manifest may not depend on a path or a `git+file://` repo,
+  and a remote list may not name one.
 - B612 [7] An inferred manifest in a project's `oku.lock`, or in one of its deps,
   needs its own trust when it names a download, a version source, a git repo or
   a dep of another owner, host or registry package. So does one with a command,
