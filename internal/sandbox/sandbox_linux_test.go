@@ -32,10 +32,22 @@ func init() {
 	os.Exit(0)
 }
 
-func TestB637BuildCommandCannotReadSharedMemoryOrKeysOfTheUser(t *testing.T) {
+// needSandbox skips the test on a host that cannot sandbox. In CI the variable is
+// set and the test fails instead.
+func needSandbox(t *testing.T) {
+	t.Helper()
+
 	if ok, why := sandbox.Available(); !ok {
+		if os.Getenv("OKU_TEST_REQUIRE_SANDBOX") != "" {
+			t.Fatal("no sandbox on this host: " + why)
+		}
+
 		t.Skip("no sandbox on this host: " + why)
 	}
+}
+
+func TestB637BuildCommandCannotReadSharedMemoryOrKeysOfTheUser(t *testing.T) {
+	needSandbox(t)
 
 	id, err := unix.SysvShmGet(unix.IPC_PRIVATE, 4096, unix.IPC_CREAT|0o600)
 	must(t, err)
@@ -68,9 +80,7 @@ func TestB637BuildCommandCannotReadSharedMemoryOrKeysOfTheUser(t *testing.T) {
 }
 
 func TestB638BuildCommandHasOnlyDevicesOfItsOwn(t *testing.T) {
-	if ok, why := sandbox.Available(); !ok {
-		t.Skip("no sandbox on this host: " + why)
-	}
+	needSandbox(t)
 
 	out, err := run(t.TempDir(), `ls /dev`)
 	if want := "fd full null ptmx pts random shm stderr stdin stdout tty urandom zero"; err != nil ||

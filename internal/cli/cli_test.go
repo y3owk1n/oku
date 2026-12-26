@@ -4898,7 +4898,12 @@ func (m machine) probeResult(t *testing.T) string {
 func sandboxedMachine(t *testing.T) (machine, string, string) {
 	t.Helper()
 
+	// In CI the variable is set and the test fails instead of skipping.
 	if ok, why := sandbox.Available(); !ok {
+		if os.Getenv("OKU_TEST_REQUIRE_SANDBOX") != "" {
+			t.Fatal("no sandbox on this host: " + why)
+		}
+
 		t.Skip("no sandbox on this host: " + why)
 	}
 
