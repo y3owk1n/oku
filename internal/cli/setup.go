@@ -18,21 +18,28 @@ import (
 )
 
 func newSetupCmd(opts Options) *cobra.Command {
-	var system, yes bool
+	var system, box, yes bool
 
 	cmd := &cobra.Command{
-		Use:   "setup --system",
-		Short: "Create a store root that is the same path on every machine",
-		Long: `Create a store root that is the same path on every machine.
+		Use:   "setup --system | --sandbox",
+		Short: "Set up what needs administrator rights once",
+		Long: `Set up what needs administrator rights once. No later command needs those
+rights.
 
-Packages built from source can embed their store path, so only machines with
-the same store root can share them. "oku setup --system" creates that root once,
-with administrator rights, and makes your user its owner. No later command
-needs those rights.`,
+--system creates a store root that is the same path on every machine. Packages
+built from source can embed their store path, so only machines with the same
+store root can share them. Your user owns the root.
+
+--sandbox lets oku run builds in its sandbox on Ubuntu, whose AppArmor policy
+blocks it. It adds an AppArmor profile for the oku binary alone.`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if box {
+				return runSetupSandbox(cmd, opts, yes)
+			}
+
 			if !system {
-				return errors.New(`"oku setup" needs --system, which is the only thing it sets up`)
+				return errors.New(`"oku setup" needs --system or --sandbox`)
 			}
 
 			return runSetup(cmd, opts, yes)
@@ -40,6 +47,8 @@ needs those rights.`,
 	}
 
 	cmd.Flags().BoolVar(&system, "system", false, "create the shared store root")
+	cmd.Flags().BoolVar(&box, "sandbox", false, "let oku use its build sandbox on Ubuntu")
+	cmd.MarkFlagsMutuallyExclusive("system", "sandbox")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 
 	return cmd

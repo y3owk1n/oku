@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -185,11 +186,22 @@ func NewRootCmd(opts Options) *cobra.Command {
 	}
 
 	// The Linux sandbox re-runs oku inside new namespaces to finish the setup.
+	// With "check" it only reports whether this host can sandbox.
 	root.AddCommand(&cobra.Command{
 		Use:    sandbox.InitCommand,
 		Hidden: true,
-		Args:   cobra.NoArgs,
-		RunE:   func(*cobra.Command, []string) error { return sandbox.Init() },
+		Args:   cobra.MaximumNArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return sandbox.Init()
+			}
+
+			if ok, why := sandbox.Available(); !ok {
+				return errors.New(why)
+			}
+
+			return nil
+		},
 	})
 
 	return root

@@ -112,10 +112,8 @@ The command runs as you. Files it creates in `{{prefix}}` belong to you.
 A host has to let an unprivileged user create these namespaces. These do not:
 
 - Ubuntu 24.04 and later, by default. Their AppArmor policy lets a program
-  create a user namespace and then denies it every mount inside it. To allow
-  the sandbox, run
-  `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, and put the
-  same setting in a file under `/etc/sysctl.d/` to keep it after a reboot.
+  create a user namespace and then denies it every mount inside it. Run
+  [`oku setup --sandbox`](commands.md#oku-setup) once to allow it for oku alone.
 - A default Docker container, whose seccomp profile blocks the namespaces.
 - A kernel with `kernel.unprivileged_userns_clone=0`.
 

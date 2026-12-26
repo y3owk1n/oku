@@ -610,20 +610,20 @@ in it, or `oku sync` on a terminal to answer the question. In CI,
 ## A build ran without the sandbox
 
 ```
-tree was built without the sandbox, because this host does not let an unprivileged user set up namespaces (...)
+tree was built without the sandbox, because AppArmor blocks it (`oku setup --sandbox` allows it for oku)
 its build commands could use the network and read your files
 ```
 
 On Linux the sandbox needs unprivileged user namespaces. Ubuntu 24.04 and
 later forbid them by default, through AppArmor, and so does a default Docker
-container. To allow the sandbox on Ubuntu:
+container. To allow the sandbox on Ubuntu, run this once:
 
 ```sh
-sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+oku setup --sandbox
 ```
 
-Put the same setting in a file under `/etc/sysctl.d/` to keep it after a
-reboot. Windows has no sandbox at all. `oku doctor` shows the state as a
+It adds an AppArmor profile for oku and leaves the restriction on for every other
+program. Run it again if you move the oku binary. Windows has no sandbox at all. `oku doctor` shows the state as a
 `note`.
 
 ## A file already exists
