@@ -9406,6 +9406,50 @@ func TestB443APackageThatInstallsABundleUnpacksItUnderTheBundlesName(t *testing.
 		"bin = [\"flat.pkg/Payload/Tool.app/Contents/MacOS/tool\"]"), "from bundle")
 }
 
+func TestB648AnAbsoluteLinkInAnInstallerPackageNamesAFileOfThePackage(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("pkg is unpacked with macOS tools")
+	}
+
+	for name, c := range map[string]struct{ location, target, refused string }{
+		"at the root":            {"/", "/lib/run", ""},
+		"under its location":     {"/usr/local", "/usr/local/lib/run", ""},
+		"outside its location":   {"/usr/local", "/etc/hosts", "leads outside the package"},
+		"beside a like location": {"/usr/local", "/usr/local2/lib/run", "leads outside the package"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMachine(t)
+
+			payload := filepath.Join(m.fixtures, "payload")
+			must(t, os.MkdirAll(filepath.Join(payload, "lib"), 0o755))
+			must(t, os.MkdirAll(filepath.Join(payload, "bin"), 0o755))
+			must(t, os.WriteFile(filepath.Join(payload, "lib", "run"), []byte("#!/bin/sh\necho from link\n"), 0o755))
+			must(t, os.Symlink(c.target, filepath.Join(payload, "bin", "tool")))
+
+			pkg := filepath.Join(m.fixtures, "tool.pkg")
+			if out, err := exec.Command("/usr/bin/pkgbuild", "--quiet", "--root", payload,
+				"--identifier", "test.oku.tool", "--version", "1", "--install-location", c.location, pkg).
+				CombinedOutput(); err != nil {
+				t.Fatalf("build the package: %v\n%s", err, out)
+			}
+
+			data, err := os.ReadFile(pkg)
+			must(t, err)
+
+			file := m.fileManifest(t, "tool.pkg", data, "bin = [\"Payload/bin/tool\"]")
+			if c.refused == "" {
+				m.installAndRun(t, file, "from link")
+
+				return
+			}
+
+			if _, err := m.run(t, "", "add", file, "--yes"); err == nil || !strings.Contains(err.Error(), c.refused) {
+				t.Fatalf("want an error with %q, got %v", c.refused, err)
+			}
+		})
+	}
+}
+
 func TestB340AnNPMPackageWhoseTreeHasInstallScriptsNamesThemAndAsks(t *testing.T) {
 	m := newMachine(t)
 	npmServerWith(t, &m, "", true, "1.1.0", "1.2.0")

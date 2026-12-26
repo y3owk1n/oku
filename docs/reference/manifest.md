@@ -499,7 +499,8 @@ oku recognises a download by its content, not by its file name.
   and an `.msi` whole.
 - In a `.deb` or an `.rpm` a symlink to an absolute path, such as
   `usr/bin/fdfind -> /usr/bin/fd`, names a file of the package and becomes a
-  relative link.
+  relative link. In a `.pkg` oku does the same for a path under the folder that
+  the package installs to.
 - From a `.dmg` oku leaves out the hidden Finder files, any link that points
   out of the image, such as the shortcut to `/Applications`, and anything that
   is not a file, folder or link, such as a FIFO.
@@ -509,8 +510,8 @@ oku recognises a download by its content, not by its file name.
   does not work from oku. An `.msi` can define actions for the
   administrative install itself, and `msiexec /a` runs those. Few packages
   define any.
-- oku refuses an archive entry that is absolute or contains `..`, and a symlink
-  whose target is absolute or resolves outside the package.
+- oku refuses an archive entry that is absolute or contains `..`, and any other
+  symlink whose target is absolute or resolves outside the package.
 
 A download that is the executable itself needs exactly one `bin` and nothing
 else, and oku installs the file under that name. That one `bin` may be a
