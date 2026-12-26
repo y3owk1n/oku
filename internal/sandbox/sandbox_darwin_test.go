@@ -70,7 +70,13 @@ func TestB635BuildCommandCannotReadTheEnvironmentOfAUsersProcess(t *testing.T) {
 		t.Fatalf("a build command read the environment of another process: %v\n%s", err, out)
 	}
 
-	out, err := run(dir, `sleep 5 & pid=$!; OKU_SANDBOX_TEST_READ=$pid ./reader; kill $pid`)
+	// The kernel refuses the read while sleep starts.
+	out, err := run(dir, `sleep 30 & pid=$!
+for try in 1 2 3 4 5 6 7 8 9 10; do
+	OKU_SANDBOX_TEST_READ=$pid ./reader | grep "err=<nil>" && break
+	sleep 0.2
+done
+kill $pid`)
 	if err != nil || !strings.Contains(out, "err=<nil>") {
 		t.Fatalf("a build command cannot look at its own process: %v\n%s", err, out)
 	}

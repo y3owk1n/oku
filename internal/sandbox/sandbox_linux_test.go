@@ -12,8 +12,6 @@ import (
 	"testing"
 
 	"golang.org/x/sys/unix"
-
-	"github.com/y3owk1n/oku/internal/sandbox"
 )
 
 // The test binary runs itself in the sandbox to read a key, since few hosts have
@@ -32,20 +30,6 @@ func init() {
 	}
 
 	os.Exit(0)
-}
-
-// needSandbox skips the test on a host that cannot sandbox. In CI the variable is
-// set and the test fails instead.
-func needSandbox(t *testing.T) {
-	t.Helper()
-
-	if ok, why := sandbox.Available(); !ok {
-		if os.Getenv("OKU_TEST_REQUIRE_SANDBOX") != "" {
-			t.Fatal("no sandbox on this host: " + why)
-		}
-
-		t.Skip("no sandbox on this host: " + why)
-	}
 }
 
 func TestB637BuildCommandCannotReadSharedMemoryOrKeysOfTheUser(t *testing.T) {

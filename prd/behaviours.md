@@ -1319,6 +1319,9 @@ order step in `prd/product.md`.
   package's commands there, before any change.
 - B645 [6] When oku runs inside another sandbox on macOS, it builds as on a host
   without a sandbox, and still unpacks a `.pkg`.
+- B646 [6] In the sandbox a `run` step can use three quarters of the user's
+  process limit. On Linux the kernel kills it before the user's programs when
+  memory runs out.
 - B523 [6] On Linux a `run` step runs as the user with no capabilities, so it
   cannot unmount what hides the home directory or make a read-only mount
   writable.

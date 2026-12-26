@@ -80,6 +80,7 @@ everything except:
 | Starting programs outside the sandbox | Apple Events, LaunchServices (`open`) and `/bin/launchctl`. launchd itself refuses a new job from a sandboxed process. |
 | Your clipboard | Reading it and writing it, so a build can neither take a password you copied nor leave a command for you to paste. The clipboard is a system service. |
 | Terminals | Reading `/dev/tty` and `/dev/ttys*`. |
+| Too many processes | A build can use three quarters of the processes that `ulimit -u` allows you. |
 
 The tools in `/usr/bin` ask `xcrun` where the real tool is, and `xcrun` caches
 the answer. oku points that cache at the build's own temporary directory, so
@@ -116,6 +117,12 @@ sets them up before the command runs:
 | Unmounting | The command runs as your user with no capabilities, so it cannot unmount the tmpfs over your home directory or make a read-only mount writable. This holds when you run oku as root too. |
 
 The command runs as you. Files it creates in `{{prefix}}` belong to you.
+
+A build can use three quarters of the processes that `ulimit -u` allows you, so you
+can still start a program to stop it. The kernel does not apply this limit to a
+build that you run as root. When the machine runs out of memory, the kernel kills
+the processes of the build before yours. oku sets no limit on the memory of a
+build, on Linux or on macOS.
 
 A host has to let an unprivileged user create these namespaces. These do not:
 

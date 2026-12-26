@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/y3owk1n/oku/internal/sandbox"
 )
 
@@ -32,6 +34,20 @@ func run(dir, script string) (string, error) {
 	err := sandbox.Run(cmd)
 
 	return out.String(), err
+}
+
+// needSandbox skips the test on a host that cannot sandbox. In CI the variable is
+// set and the test fails instead.
+func needSandbox(t *testing.T) {
+	t.Helper()
+
+	if ok, why := sandbox.Available(); !ok {
+		if os.Getenv("OKU_TEST_REQUIRE_SANDBOX") != "" {
+			t.Fatal("no sandbox on this host: " + why)
+		}
+
+		t.Skip("no sandbox on this host: " + why)
+	}
 }
 
 // The test binary runs itself again as the child of each test, with the
@@ -175,6 +191,24 @@ func exists(path string) bool {
 	_, err := os.Stat(path)
 
 	return err == nil
+}
+
+func TestB646BuildCommandLeavesTheUserProcessesAndMemory(t *testing.T) {
+	needSandbox(t)
+
+	var limit unix.Rlimit
+	must(t, unix.Getrlimit(unix.RLIMIT_NPROC, &limit))
+
+	script, want := "ulimit -u", fmt.Sprint(limit.Cur/4*3)
+	if runtime.GOOS == "linux" {
+		script = `awk '/Max processes/ {print $3, $4}' /proc/self/limits; cat /proc/self/oom_score_adj`
+		want += " " + want + "\n1000"
+	}
+
+	out, err := run(t.TempDir(), script)
+	if err != nil || strings.TrimSpace(out) != want {
+		t.Fatalf("a build command has the limits %q, want %q: %v", out, want, err)
+	}
 }
 
 func must(t *testing.T, err error) {
