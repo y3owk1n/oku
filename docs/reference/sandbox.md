@@ -37,10 +37,11 @@ A step also fails when it reads or writes a named pipe, a socket or a device tha
 a command left, and when it leaves one in `{{prefix}}`. A named pipe that no step
 uses can stay in the source directory.
 
-When a command ends, oku stops its process group, and on Linux with the sandbox
-everything in its PID namespace. On macOS, and on Linux without the sandbox, a
-process that starts a session of its own outlives the command and could still
-change a link while oku works.
+When a command ends in the sandbox, oku stops every process it left running. That
+includes a process that started a session of its own. On macOS the step fails when
+oku cannot stop them all. Without the sandbox, oku on macOS and Linux stops only
+the command's process group. A process in a session of its own then runs on after
+the command, and it can change files that oku installed.
 
 Every command above needs your [approval](security.md#approve-build-commands)
 first, once per manifest hash.

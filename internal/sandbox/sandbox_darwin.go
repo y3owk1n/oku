@@ -2,11 +2,11 @@ package sandbox
 
 import (
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 )
@@ -30,14 +30,26 @@ func command(ctx context.Context, spec Spec) (*exec.Cmd, string) {
 		return nil, why
 	}
 
-	args := []string{"-p", profile(spec)}
-	if limit := maxProcesses(); limit > 0 {
-		args = append(args, "/bin/sh", "-c", `ulimit -u "$0" && exec "$@"`, strconv.FormatUint(limit, 10))
+	self, err := os.Executable()
+	if err != nil {
+		return nil, "oku cannot find its own binary: " + err.Error()
 	}
 
-	args = append(args, spec.Argv...)
+	self = resolve(self)
+	spec.Readable = append(slices.Clone(spec.Readable), self)
 
-	return exec.CommandContext(ctx, sandboxExec, args...), ""
+	encoded, err := json.Marshal(initSpec{Argv: spec.Argv, Parent: os.Getpid(), MaxProcesses: maxProcesses()})
+	if err != nil {
+		return nil, err.Error()
+	}
+
+	cmd := exec.CommandContext(ctx, sandboxExec, "-p", profile(spec), self, InitCommand)
+	cmd.Env = append(slices.Clone(spec.Env), specEnv+"="+string(encoded))
+	// A build that kills the init process may leave a process that holds the
+	// output open.
+	cmd.WaitDelay = stopTime
+
+	return cmd, ""
 }
 
 // services are the system services a build may use. They answer for user and
@@ -159,9 +171,4 @@ func denyRead(b *strings.Builder, dir string, keep []string) {
 	}
 
 	b.WriteString("))\n")
-}
-
-// Init only exists for the Linux sandbox.
-func Init() error {
-	return errors.New("sandbox-init is only used on Linux")
 }

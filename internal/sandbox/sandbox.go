@@ -9,8 +9,9 @@ import (
 	"path/filepath"
 )
 
-// InitCommand is the hidden oku subcommand that finishes the Linux sandbox from
-// inside the new namespaces and then runs the build command.
+// InitCommand is the hidden oku subcommand that runs the build command from
+// inside the sandbox. On Linux it first finishes the sandbox in the new
+// namespaces. On macOS it ends what the build command left running.
 const InitCommand = "sandbox-init"
 
 // Spec describes one command to run.

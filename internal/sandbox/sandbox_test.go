@@ -51,8 +51,8 @@ func needSandbox(t *testing.T) {
 }
 
 // The test binary runs itself again as the child of each test, with the
-// variable naming what the child does. On Linux the sandbox also runs the
-// current binary as "oku sandbox-init", and in a test that binary is this one.
+// variable naming what the child does. The sandbox also runs the current
+// binary as "oku sandbox-init", and in a test that binary is this one.
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == sandbox.InitCommand {
 		if err := sandbox.Init(); err != nil {
@@ -77,10 +77,7 @@ func TestMain(m *testing.M) {
 		fmt.Print(out)
 		os.Exit(0)
 	case "interrupt":
-		dir := os.Getenv("OKU_SANDBOX_TEST_DIR")
-		// The child writes a counter while it runs. In a pid namespace its pid is
-		// not a pid of the host, so the test watches the counter.
-		out, err := run(dir, `(i=0; while :; do i=$((i+1)); echo $i > beat; sleep 0.05; done) & wait`)
+		out, err := run(os.Getenv("OKU_SANDBOX_TEST_DIR"), os.Getenv("OKU_SANDBOX_TEST_SCRIPT"))
 		if err != nil {
 			fmt.Print(out, err)
 			os.Exit(1)
@@ -123,7 +120,51 @@ func TestB405BuildCommandCannotOpenTheTerminal(t *testing.T) {
 	}
 }
 
+// beat writes a counter to the file beat while it runs. In a pid namespace its
+// pid is not a pid of the host, so a test watches the counter.
+const beat = `sh -c 'i=0; while :; do i=$((i+1)); echo $i > beat; sleep 0.05; done'`
+
+// detachedBeat runs beat in a session of its own, as a daemon does.
+const detachedBeat = `perl -e 'use POSIX; POSIX::setsid(); exec @ARGV' ` + beat + ` </dev/null >/dev/null 2>&1 &`
+
+// beatEnds fails when the counter in dir still grows.
+func beatEnds(t *testing.T, dir string) {
+	t.Helper()
+
+	last, err := os.ReadFile(filepath.Join(dir, "beat"))
+	must(t, err)
+
+	time.Sleep(500 * time.Millisecond)
+
+	if again, _ := os.ReadFile(filepath.Join(dir, "beat")); string(again) != string(last) {
+		t.Fatal("a process of the build still runs")
+	}
+}
+
 func TestB405InterruptStopsTheBuildWithItsChildren(t *testing.T) {
+	interrupt(t, beat+" & wait")
+}
+
+func TestB650NoProcessOfABuildCommandOutlivesIt(t *testing.T) {
+	needSandbox(t)
+
+	t.Run("ended", func(t *testing.T) {
+		dir := t.TempDir()
+		if out, err := run(dir, detachedBeat+` while ! test -s beat; do sleep 0.05; done`); err != nil {
+			t.Fatalf("the build failed: %v\n%s", err, out)
+		}
+
+		beatEnds(t, dir)
+	})
+
+	t.Run("interrupted", func(t *testing.T) { interrupt(t, detachedBeat+" sleep 60") })
+}
+
+// interrupt sends SIGINT to a process that runs script as a build, once script
+// writes the counter.
+func interrupt(t *testing.T, script string) {
+	t.Helper()
+
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +172,8 @@ func TestB405InterruptStopsTheBuildWithItsChildren(t *testing.T) {
 
 	dir := t.TempDir()
 	cmd := exec.Command(self)
-	cmd.Env = append(os.Environ(), "OKU_SANDBOX_TEST_CHILD=interrupt", "OKU_SANDBOX_TEST_DIR="+dir)
+	cmd.Env = append(os.Environ(), "OKU_SANDBOX_TEST_CHILD=interrupt", "OKU_SANDBOX_TEST_DIR="+dir,
+		"OKU_SANDBOX_TEST_SCRIPT="+script)
 
 	var out strings.Builder
 
@@ -165,14 +207,7 @@ func TestB405InterruptStopsTheBuildWithItsChildren(t *testing.T) {
 		t.Fatalf("the build took %s to stop after the interrupt", waited)
 	}
 
-	beat, err := os.ReadFile(filepath.Join(dir, "beat"))
-	must(t, err)
-
-	time.Sleep(500 * time.Millisecond)
-
-	if again, _ := os.ReadFile(filepath.Join(dir, "beat")); string(again) != string(beat) {
-		t.Fatal("the build's child still runs after the interrupt")
-	}
+	beatEnds(t, dir)
 }
 
 func TestB589BuildCommandMovesFilesBetweenDirectories(t *testing.T) {

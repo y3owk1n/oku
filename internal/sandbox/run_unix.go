@@ -8,24 +8,41 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"runtime"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
 
+// specEnv carries the command to InitCommand.
+const specEnv = "OKU_SANDBOX_SPEC"
+
 // detach starts cmd in a session of its own. A session has no controlling
 // terminal, so the command cannot open /dev/tty, read what the user types, or
-// push input into the user's shell. Cancelling the context kills the whole
-// session, since a build leaves children such as the jobs of make.
+// push input into the user's shell. Cancelling the context stops the command
+// with its children, such as the jobs of make.
 func detach(cmd *exec.Cmd) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
 
 	cmd.SysProcAttr.Setsid = true
-	cmd.Cancel = func() error {
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	cmd.Cancel = func() error { return stop(cmd) }
+}
+
+// stopTime is how long a stopped command has to end.
+const stopTime = 10 * time.Second
+
+// stop ends cmd and its children. On macOS only the init process inside the
+// sandbox can find a child in a session of its own, so it gets SIGTERM and ends
+// them. Everything else gets SIGKILL.
+func stop(cmd *exec.Cmd) error {
+	if runtime.GOOS == "darwin" && cmd.Args[len(cmd.Args)-1] == InitCommand {
+		return syscall.Kill(cmd.Process.Pid, syscall.SIGTERM)
 	}
+
+	return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 }
 
 // maxProcesses is the process limit of a build, three quarters of the user's.
@@ -42,9 +59,9 @@ func maxProcesses() uint64 {
 
 // Run runs cmd from Command and waits for it. The terminal's interrupt no
 // longer reaches a command in its own session, so on SIGINT, SIGTERM or SIGHUP
-// Run kills the session and fails, and oku stops as after any failed build.
-// When the command ends, Run kills what it left running in its session, so no
-// process of a build step outlives it.
+// Run stops the command and fails, and oku stops as after any failed build.
+// When the command ends, Run kills what it left running in its session. The
+// sandbox ends the processes that left the session.
 func Run(cmd *exec.Cmd) error {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
@@ -63,7 +80,11 @@ func Run(cmd *exec.Cmd) error {
 
 		return err
 	case sig := <-signals:
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		_ = stop(cmd)
+
+		late := time.AfterFunc(stopTime, func() { _ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) })
+		defer late.Stop()
+
 		<-done //nolint:errcheck
 
 		return errors.New("stopped by " + sig.String())
