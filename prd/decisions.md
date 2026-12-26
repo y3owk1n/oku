@@ -2212,3 +2212,13 @@ services and each release adds some, so a list of the harmful ones is never
 complete. C with a code signature, Swift, a Python extension, and packages from
 npm, PyPI, Go and Cargo all built with this list. Builds that need full Xcode
 were not tried.
+
+## D135. The Linux sandbox names the kinds of socket a build may open
+
+A build without the network could connect to a `vsock` listener outside the
+sandbox, since the network namespace does not cover `vsock`. A seccomp filter
+now allows Unix, IPv4, IPv6 and netlink sockets and refuses every other kind. It
+also refuses `io_uring`, which can open a socket that the filter does not see,
+and `socketcall`, whose arguments a filter cannot read. Why: the kernel has over 40
+kinds of socket, and a list of the harmful ones is never complete. The cost is
+that a 32-bit program that uses `socketcall` has no sockets in a build.
