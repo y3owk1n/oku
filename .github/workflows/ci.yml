@@ -52,6 +52,15 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
           go test -v -run TestB407 ./internal/cli
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # A failure prints the input that caused it. Add that input to the test as a
+      # seed. For a longer search, run `go test -fuzz` without -fuzztime.
+      - name: fuzz the unpackers
+        if: runner.os == 'Linux'
+        run: |
+          for name in B644Extract B644ExtractEntries B644Extract7z; do
+            go test -run '^$' -fuzz "Fuzz$name\$" -fuzztime 5000x -fuzzminimizetime 20x ./internal/store ||
+              { cat internal/store/testdata/fuzz/*/*; exit 1; }
+          done
       # The cli tests set HOME for the whole process, so the script runs them as
       # parallel processes, split by name. Windows skips them.
       - name: go test
