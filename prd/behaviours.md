@@ -1317,6 +1317,8 @@ order step in `prd/product.md`.
 - B407 [6] On a host without a sandbox the approval prompt says so before it
   asks. With `require_sandbox = true` in `config.toml`, oku refuses to run a
   package's commands there, before any change.
+- B645 [6] When oku runs inside another sandbox on macOS, it builds as on a host
+  without a sandbox, and still unpacks a `.pkg`.
 - B523 [6] On Linux a `run` step runs as the user with no capabilities, so it
   cannot unmount what hides the home directory or make a read-only mount
   writable.

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"compress/bzip2"
+	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -25,9 +26,9 @@ import (
 	"github.com/klauspost/compress/gzip"
 	"github.com/klauspost/compress/zstd"
 
-	"github.com/y3owk1n/oku/internal/xz"
-
+	"github.com/y3owk1n/oku/internal/sandbox"
 	"github.com/y3owk1n/oku/internal/tempdir"
+	"github.com/y3owk1n/oku/internal/xz"
 )
 
 var (
@@ -416,7 +417,9 @@ func administrativeInstall(named, dest string) error {
 	const tries, wait = 60, 3 * time.Second
 
 	for try := 1; ; try++ {
-		out, err := runUnpacker(exec.Command("msiexec", "/a", named, "/qn", "/norestart", "TARGETDIR="+dest), dest)
+		out, err := runUnpacker(dest, func(ctx context.Context) *exec.Cmd {
+			return exec.CommandContext(ctx, "msiexec", "/a", named, "/qn", "/norestart", "TARGETDIR="+dest)
+		})
 
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && exit.ExitCode() == errBusyInstaller && try < tries {
@@ -448,7 +451,18 @@ func unpkg(src, dest string) error {
 	// pkgutil requires a directory that does not exist yet.
 	expanded := filepath.Join(dest, "expanded")
 
-	out, err := runUnpacker(exec.Command("/usr/sbin/pkgutil", "--expand-full", src, expanded), dest)
+	home, _ := os.UserHomeDir()
+
+	// pkgutil reads the download and writes to dest, and needs nothing else of
+	// the user's. Where the host cannot sandbox, it runs without a sandbox.
+	out, err := runUnpacker(dest, func(ctx context.Context) *exec.Cmd {
+		cmd, _ := sandbox.Command(ctx, sandbox.Spec{
+			Argv: []string{"/usr/sbin/pkgutil", "--expand-full", src, expanded},
+			Dir:  dest, Env: os.Environ(), Home: home, Readable: []string{src}, Writable: []string{dest},
+		})
+
+		return cmd
+	})
 	if err != nil {
 		return fmt.Errorf(
 			"expand the installer package: %w: %s",
@@ -613,19 +627,20 @@ func unpackedSize(dir string) int64 {
 	return size
 }
 
-// runUnpacker runs a system tool that unpacks a download into dir, and stops
-// it once dir holds more than maxUnpacked bytes. oku cannot count what the
-// tool writes, so it measures dir every second.
-func runUnpacker(cmd *exec.Cmd, dir string) ([]byte, error) {
+// runUnpacker runs the command of a system tool that unpacks a download into
+// dir, and stops it once dir holds more than maxUnpacked bytes. oku cannot count
+// what the tool writes, so it measures dir every second.
+func runUnpacker(dir string, command func(context.Context) *exec.Cmd) ([]byte, error) {
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+
 	var out bytes.Buffer
 
+	cmd := command(ctx)
 	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
 
 	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	go func() { done <- sandbox.Run(cmd) }()
 
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
@@ -640,7 +655,7 @@ func runUnpacker(cmd *exec.Cmd, dir string) ([]byte, error) {
 			return out.Bytes(), err
 		case <-tick.C:
 			if unpackedSize(dir) > maxUnpacked {
-				_ = cmd.Process.Kill()
+				stop()
 				<-done //nolint:errcheck
 
 				return out.Bytes(), errUnpackedTooLarge
