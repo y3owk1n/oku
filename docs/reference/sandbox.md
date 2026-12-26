@@ -82,7 +82,7 @@ that the build wrote. No sandbox rule covers the bootstrap port.
 
 ## Linux
 
-oku starts each command in new user, mount, network and pid namespaces, and
+oku starts each command in new user, mount, network, pid and ipc namespaces, and
 sets them up before the command runs:
 
 | Blocked | Details |
@@ -94,7 +94,9 @@ sets them up before the command runs:
 | Your session | oku hides `/run/user`, which holds your D-Bus and systemd sockets. On Linux 6.12 and later a step with `network = true` cannot reach an abstract socket outside the build either. |
 | The host's sockets | Before the command starts, oku mounts `/dev/null` over every unix socket that listens on the host outside the build's own directories, such as Docker's, Podman's and the system D-Bus. A connection to one fails. oku leaves the sockets of `nscd` and `systemd-resolved`, which answer name lookups. On Linux 7.1 and later, Landlock also refuses a socket that a daemon binds while the step runs. On an older kernel that socket stays reachable, since oku lists the sockets when the step starts. |
 | Your processes | The build gets a `/proc` of its pid namespace. It sees only its own processes and cannot signal yours. |
-| Shared memory | `/dev/shm` is the build's own. |
+| Shared memory | `/dev/shm`, System V shared memory and message queues are the build's own. |
+| Your keys | The command gets an empty session keyring, so it cannot read the keys of your session, such as a Kerberos ticket. |
+| Devices | `/dev` has `null`, `zero`, `full`, `random`, `urandom` and `tty`, and no other device. A build cannot open your camera, microphone, keyboard or disks. |
 | Terminals | `/dev/pts` is a new instance, so your terminals are not in it. The build can still open terminals of its own. |
 | Unmounting | The command runs as your user with no capabilities, so it cannot unmount the tmpfs over your home directory or make a read-only mount writable. This holds when you run oku as root too. |
 
