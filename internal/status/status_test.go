@@ -104,7 +104,7 @@ func TestB176APackageKeepsOneLineFromItsFirstWait(t *testing.T) {
 	versioned := Scope(jq, "jq 1.8.2")
 	defer Start(versioned, "downloading https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-macos-arm64")()
 
-	body := Reader(versioned, strings.NewReader(strings.Repeat("x", 512)), 2048)
+	body := Reader(versioned, strings.NewReader(strings.Repeat("x", 512)), 0, 2048)
 	if _, err := io.Copy(io.Discard, body); err != nil {
 		t.Fatal(err)
 	}

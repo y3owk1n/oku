@@ -163,10 +163,10 @@ func begin(ctx context.Context, idle bool, format string, args ...any) func() {
 	}
 }
 
-// Reader adds the bytes read from in to the innermost wait of ctx. total is the
-// expected size, or -1. Packages install in parallel, so the wait is the newest
+// Reader adds the bytes read from in to the innermost wait of ctx, which has read
+// bytes already. total is the expected size, or -1. Packages install in parallel, so the wait is the newest
 // one with the Scope of ctx.
-func Reader(ctx context.Context, in io.Reader, total int64) io.Reader {
+func Reader(ctx context.Context, in io.Reader, read, total int64) io.Reader {
 	r, _ := ctx.Value(reporterKey{}).(*Reporter)
 	if r == nil || !r.live {
 		return in
@@ -179,7 +179,7 @@ func Reader(ctx context.Context, in io.Reader, total int64) io.Reader {
 
 	for _, t := range slices.Backward(r.tasks) {
 		if t.scope == own.key && !t.idle {
-			t.total = total
+			t.read, t.total = read, total
 
 			return &countingReader{in: in, r: r, t: t}
 		}
