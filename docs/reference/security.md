@@ -738,6 +738,9 @@ sandbox. Few packages have them.
   reads any data. A small download cannot fill the disk or the memory. `pkgutil` and
   `msiexec` unpack a `.pkg` and an `.msi`, so oku measures their output every
   second, stops the tool past 32 GiB and refuses the download.
+- It refuses a 7z archive that claims more than 1,048,576 files, or more files
+  than its header has room for. It also refuses one whose decompressor needs more
+  than 512 MiB of memory. oku checks this before it allocates the memory.
 
 ## Projects and the shell hook
 
