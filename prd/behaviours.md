@@ -1335,6 +1335,10 @@ order step in `prd/product.md`.
   terminals are its own.
 - B640 [6] On Linux a `run` step can open Unix, IPv4, IPv6 and netlink sockets,
   and no other kind, also with `network = true`. It cannot use `io_uring`.
+- B643 [6] Where AppArmor blocks the sandbox, `oku setup --sandbox` adds a
+  profile that lets the oku binary create user namespaces, and builds then run in
+  the sandbox. The restriction stays on for other programs. It refuses to replace
+  a profile that oku did not write, and `oku self uninstall` removes its own.
 - B589 [6] On Linux and macOS a `run` step can move a file or directory, and
   hard link a file, from one directory of its build into another.
 - B51 [6] A `fetch` step without sha256 or sha256_url fails lint. With one, it
