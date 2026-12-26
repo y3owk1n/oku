@@ -245,8 +245,8 @@ platform. Then `cargo install --locked --offline` builds the programs.
 
 ### Without runtimes.rust
 
-The build uses the `cargo` on your `PATH`. A cargo that rustup manages works
-too.
+The build uses the `cargo` and the `rustc` on your `PATH`. The ones that rustup
+installs work too.
 
 ## Approve the build once
 

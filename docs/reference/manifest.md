@@ -2118,7 +2118,8 @@ A `run` step does not see the user's environment. On macOS and Linux it gets:
 - `HOME` and `TMPDIR` pointing at empty temporary directories
 - `OKU_PREFIX`, `OKU_SRC`, `OKU_JOBS`, and the step's `env`
 
-A tool the build uses must therefore be in `needs`. The step's `shell` comes
+A tool the build uses must therefore be in `needs`. With `cargo`
+the build also gets the `rustc` on the user's `PATH`, because cargo runs it. The step's `shell` comes
 from this `PATH` too, and never from the one oku runs with. A `needs` tool is on
 `PATH` as a link under its own name, not with its directory, so a `cc` from a
 Nix profile or a Homebrew `bin` does not put that directory's `python` or `make`
