@@ -1555,6 +1555,9 @@ order step in `prd/product.md`.
   `/Applications/Tool.app`, and its payload holds only the bundle's
   `Contents`, oku unpacks the payload into a folder of the bundle's name. A
   cask that installs such a package then translates with its app.
+- B648 [8] In a `.pkg` a symlink to an absolute path under the package's install
+  location names a file of the package. oku refuses a link to any other absolute
+  path.
 - B444 [8] When `sync --system` or `self uninstall` would remove an app in
   system scope while macOS has a system extension or driver of that app turned
   on, oku stops before any change and says to turn the extension off from the

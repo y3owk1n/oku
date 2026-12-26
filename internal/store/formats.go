@@ -477,13 +477,13 @@ func unpkg(src, dest string) error {
 	}
 
 	// A flat package is one component, a distribution holds one per folder.
-	if err := nameBundlePayload(expanded); err != nil {
+	if err := settlePayload(expanded); err != nil {
 		return err
 	}
 
 	for _, entry := range entries {
 		if entry.IsDir() {
-			if err := nameBundlePayload(filepath.Join(expanded, entry.Name())); err != nil {
+			if err := settlePayload(filepath.Join(expanded, entry.Name())); err != nil {
 				return err
 			}
 		}
@@ -499,14 +499,12 @@ func unpkg(src, dest string) error {
 	return os.Remove(expanded)
 }
 
-// nameBundlePayload moves a component's payload into a folder named after the
-// bundle it installs. A component with install-location="/Applications/Tool.app"
-// may hold only Contents at the top of its payload, which the installer puts
-// inside Tool.app.
-func nameBundlePayload(component string) error {
+// settlePayload reads where a component installs its payload, and changes the
+// links and the folder of the payload that depend on that location.
+func settlePayload(component string) error {
 	payload := filepath.Join(component, "Payload")
 
-	if info, err := os.Stat(filepath.Join(payload, "Contents")); err != nil || !info.IsDir() {
+	if info, err := os.Lstat(payload); err != nil || !info.IsDir() {
 		return nil
 	}
 
@@ -522,8 +520,64 @@ func nameBundlePayload(component string) error {
 		return fmt.Errorf("read the PackageInfo of %s: %w", filepath.Base(component), err)
 	}
 
-	bundle := path.Base(info.InstallLocation)
-	if path.Ext(bundle) == "" {
+	location := path.Clean("/" + info.InstallLocation)
+
+	if err := relativeLinks(payload, location); err != nil {
+		return err
+	}
+
+	return nameBundlePayload(payload, path.Base(location))
+}
+
+// relativeLinks makes each absolute symlink of payload to a path under location
+// relative, since payload holds the files of location. It leaves a link to
+// another path, which linksInside refuses.
+func relativeLinks(payload, location string) error {
+	root, err := os.OpenRoot(payload)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+
+	return filepath.WalkDir(payload, func(file string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.Type()&fs.ModeSymlink == 0 {
+			return err
+		}
+
+		name, err := filepath.Rel(payload, file)
+		if err != nil {
+			return err
+		}
+
+		target, err := root.Readlink(name)
+		if err != nil || !path.IsAbs(target) {
+			return err
+		}
+
+		inside, err := filepath.Rel(location, target)
+		if err != nil || !filepath.IsLocal(inside) {
+			return err
+		}
+
+		relative, err := filepath.Rel(filepath.Dir(name), inside)
+		if err != nil {
+			return err
+		}
+
+		if err := root.Remove(name); err != nil {
+			return err
+		}
+
+		return root.Symlink(relative, name)
+	})
+}
+
+// nameBundlePayload moves a component's payload into a folder named after the
+// bundle it installs. A component with install-location="/Applications/Tool.app"
+// may hold only Contents at the top of its payload, which the installer puts
+// inside Tool.app.
+func nameBundlePayload(payload, bundle string) error {
+	if info, err := os.Stat(filepath.Join(payload, "Contents")); err != nil || !info.IsDir() || path.Ext(bundle) == "" {
 		return nil
 	}
 
