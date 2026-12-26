@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 100 100" role="img" aria-label="oku">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a5468"/><stop offset="1" stop-color="#222938"/></linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#ffb91f"/></linearGradient>
+    <filter id="blur" x="-20%" y="-20%" width="140%" height="150%"><feGaussianBlur stdDeviation="1.6"/></filter>
+  </defs>
+  <path d="M99.50 50.00L99.46 66.63L99.33 71.92L99.12 75.75L98.82 78.83L98.43 81.44L97.96 83.71L97.39 85.72L96.73 87.51L95.98 89.13L95.12 90.59L94.16 91.90L93.09 93.09L91.90 94.16L90.59 95.12L89.13 95.98L87.51 96.73L85.72 97.39L83.71 97.96L81.44 98.43L78.83 98.82L75.75 99.12L71.92 99.33L66.63 99.46L50.00 99.50L33.37 99.46L28.08 99.33L24.25 99.12L21.17 98.82L18.56 98.43L16.29 97.96L14.28 97.39L12.49 96.73L10.87 95.98L9.41 95.12L8.10 94.16L6.91 93.09L5.84 91.90L4.88 90.59L4.02 89.13L3.27 87.51L2.61 85.72L2.04 83.71L1.57 81.44L1.18 78.83L0.88 75.75L0.67 71.92L0.54 66.63L0.50 50.00L0.54 33.37L0.67 28.08L0.88 24.25L1.18 21.17L1.57 18.56L2.04 16.29L2.61 14.28L3.27 12.49L4.02 10.87L4.88 9.41L5.84 8.10L6.91 6.91L8.10 5.84L9.41 4.88L10.87 4.02L12.49 3.27L14.28 2.61L16.29 2.04L18.56 1.57L21.17 1.18L24.25 0.88L28.08 0.67L33.37 0.54L50.00 0.50L66.63 0.54L71.92 0.67L75.75 0.88L78.83 1.18L81.44 1.57L83.71 2.04L85.72 2.61L87.51 3.27L89.13 4.02L90.59 4.88L91.90 5.84L93.09 6.91L94.16 8.10L95.12 9.41L95.98 10.87L96.73 12.49L97.39 14.28L97.96 16.29L98.43 18.56L98.82 21.17L99.12 24.25L99.33 28.08L99.46 33.37Z" fill="url(#tile)" stroke="url(#edge)"/>
+  <g transform="translate(18.64 20.84) scale(.98)" opacity=".38" filter="url(#blur)">
+    <circle cx="17" cy="17" r="13"/>
+    <path d="M34 4h9v10.5L51 4h9L50 17l10 13h-9l-8-10.5V30h-9Z"/>
+    <path d="M4 34h14v2a10 10 0 0 0 10 10h8a10 10 0 0 0 10-10v-2h14v2a24 24 0 0 1-24 24h-8a24 24 0 0 1-24-24Z"/>
+  </g>
+  <g transform="translate(18.64 18.64) scale(.98)" fill="#fff">
+    <circle cx="17" cy="17" r="13" fill="url(#o)"/>
+    <path d="M34 4h9v10.5L51 4h9L50 17l10 13h-9l-8-10.5V30h-9Z"/>
+    <path d="M4 34h14v2a10 10 0 0 0 10 10h8a10 10 0 0 0 10-10v-2h14v2a24 24 0 0 1-24 24h-8a24 24 0 0 1-24-24Z"/>
+  </g>
+</svg>
