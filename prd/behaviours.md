@@ -1037,6 +1037,8 @@ order step in `prd/product.md`.
   it against the sha256 that crates.io publishes and refuses one that differs,
   vendors its dependencies, and builds its programs with the cargo that
   `[runtimes] rust` names. rust stays out of the profile.
+- B647 [4] A build whose `needs` names `cargo` also gets the `rustc` on the
+  user's `PATH`, so a `cargo:` package builds with a Rust that rustup installed.
 - B261 [4] A crate follows crates.io's versions. A yanked version and one with
   a `-` are never the newest, and `cargo:<name>@<version>` takes one. A crate
   with no programs fails and says it is a library.
