@@ -1326,6 +1326,8 @@ order step in `prd/product.md`.
 - B638 [6] On Linux the `/dev` of a `run` step has the devices `null`, `zero`,
   `full`, `random`, `urandom` and `tty`, and no other. Its shared memory and
   terminals are its own.
+- B640 [6] On Linux a `run` step can open Unix, IPv4, IPv6 and netlink sockets,
+  and no other kind, also with `network = true`. It cannot use `io_uring`.
 - B589 [6] On Linux and macOS a `run` step can move a file or directory, and
   hard link a file, from one directory of its build into another.
 - B51 [6] A `fetch` step without sha256 or sha256_url fails lint. With one, it
