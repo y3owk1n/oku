@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.20.0](https://github.com/y3owk1n/oku/compare/v0.19.0...v0.20.0) (2026-12-26)
+
+
+### Features
+
+* **sandbox:** keep processes and memory for the user during a build ([#564](https://github.com/y3owk1n/oku/issues/564)) ([00a257e](https://github.com/y3owk1n/oku/commit/00a257e5dcc34929bf913f4a923dd2e921ea1be2))
+* **sandbox:** unpack a .pkg in the macOS sandbox ([#563](https://github.com/y3owk1n/oku/issues/563)) ([d3e985f](https://github.com/y3owk1n/oku/commit/d3e985f3ed0f0aaef8e33cbf6bbbe47b7d08ea0f))
+* **setup:** let oku sandbox builds on Ubuntu with one command ([#561](https://github.com/y3owk1n/oku/issues/561)) ([ac7c7b8](https://github.com/y3owk1n/oku/commit/ac7c7b8acea666d9bf9e2644928058f93a6b8060))
+* **store:** continue a download that broke off ([#560](https://github.com/y3owk1n/oku/issues/560)) ([1cc52f8](https://github.com/y3owk1n/oku/commit/1cc52f8265346b018c7be2c6e7405edce73527e7))
+
+
+### Bug Fixes
+
+* **build:** fail on a named pipe that a build command left ([#558](https://github.com/y3owk1n/oku/issues/558)) ([cd3cf4a](https://github.com/y3owk1n/oku/commit/cd3cf4ad705ad7cae522d9850a527c96c11db3e3))
+* **build:** give a cargo build the rustc on PATH ([#565](https://github.com/y3owk1n/oku/issues/565)) ([6d1f997](https://github.com/y3owk1n/oku/commit/6d1f9975e535419bd5369ff126381e0723aa3a43))
+* **build:** stop a build command from sending oku outside the build ([#553](https://github.com/y3owk1n/oku/issues/553)) ([9c29d34](https://github.com/y3owk1n/oku/commit/9c29d34433843e8783d2c3a6fa8d7974a99475bd))
+* **sandbox:** give a Linux build its own keys, shared memory and devices ([#556](https://github.com/y3owk1n/oku/issues/556)) ([e218069](https://github.com/y3owk1n/oku/commit/e21806972c62310fda22d0623101a23d68a8a717))
+* **sandbox:** keep a macOS build away from other programs and services ([#555](https://github.com/y3owk1n/oku/issues/555)) ([039f7e0](https://github.com/y3owk1n/oku/commit/039f7e0f4c4a90b246159995be4d9f0ea6bab4d4))
+* **sandbox:** let a Linux build open only network and Unix sockets ([#559](https://github.com/y3owk1n/oku/issues/559)) ([c600ddc](https://github.com/y3owk1n/oku/commit/c600ddc795b7db09692b48508c2392a01351688a))
+* **sandbox:** stop every process a build leaves on macOS ([#569](https://github.com/y3owk1n/oku/issues/569)) ([bf6669d](https://github.com/y3owk1n/oku/commit/bf6669d232f87f5461b041bfe9e26a55922d1a70))
+* **store:** install a .pkg that has absolute links to its own files ([#566](https://github.com/y3owk1n/oku/issues/566)) ([f3b9869](https://github.com/y3owk1n/oku/commit/f3b9869d407424905cbd4e840d767dc869b02128))
+* **store:** refuse a 7z archive that claims too many files ([#567](https://github.com/y3owk1n/oku/issues/567)) ([57c86af](https://github.com/y3owk1n/oku/commit/57c86af19700312061648790e43c7f9b6b05c5a5))
+* **store:** report a damaged 7z archive instead of crashing ([#562](https://github.com/y3owk1n/oku/issues/562)) ([c05ad34](https://github.com/y3owk1n/oku/commit/c05ad345d73b443d38978178088790bcd50e1734))
+
+
+### Documentation
+
+* add a logo ([#568](https://github.com/y3owk1n/oku/issues/568)) ([751c9ae](https://github.com/y3owk1n/oku/commit/751c9aec0e416fdc3bf08bed6fb805605fe9d617))
+
 ## [0.19.0](https://github.com/y3owk1n/oku/compare/v0.18.5...v0.19.0) (2026-12-24)
 
 
