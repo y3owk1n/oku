@@ -1212,6 +1212,9 @@ order step in `prd/product.md`.
   fails when the command leaves a link that leads outside under the name of a
   file that oku writes, such as `oku-tree.txt`. Neither oku nor a later step
   reads or writes where the link leads.
+- B639 [5] A build step fails when it reads or writes a named pipe, a socket or
+  a device that a `run` step left, and when it leaves one in `{{prefix}}`. oku
+  does not wait for the named pipe and does not keep the package.
 - B410 [5] oku refuses a download that unpacks to more than 32 GiB: an
   archive, a compressed single file, a disk image, or a `.pkg` or `.msi`, whose
   system tool it stops. It refuses an `.xz` file whose header asks for a

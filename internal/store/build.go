@@ -357,6 +357,10 @@ func (s *Store) Build(
 			}
 		}
 
+		if err == nil {
+			err = noSpecialFiles(prefix)
+		}
+
 		done()
 
 		if opts.Progress != nil {
@@ -1047,6 +1051,10 @@ func copyInto(fromDir, from, toDir, to string, mode os.FileMode) error {
 	}
 	defer fromRoot.Close()
 
+	if err := openable(fromRoot, filepath.FromSlash(from)); err != nil {
+		return err
+	}
+
 	in, err := fromRoot.Open(filepath.FromSlash(from))
 	if err != nil {
 		return fmt.Errorf("%s: no such file in the source directory, or it leads outside", from)
@@ -1108,7 +1116,36 @@ func inside(dir, rel string) error {
 		return fmt.Errorf("%s leads outside %s", filepath.ToSlash(rel), dir)
 	}
 
+	return openable(root, rel)
+}
+
+// special matches a named pipe, a socket and a device. Opening a named pipe waits
+// until another program opens it too.
+const special = fs.ModeNamedPipe | fs.ModeSocket | fs.ModeDevice
+
+// openable fails when name is a special file. A name that does not exist is fine.
+func openable(root *os.Root, name string) error {
+	if info, err := root.Stat(name); err == nil && info.Mode()&special != 0 {
+		return fmt.Errorf("%s is not a regular file", filepath.ToSlash(name))
+	}
+
 	return nil
+}
+
+// noSpecialFiles fails when prefix holds a special file.
+func noSpecialFiles(prefix string) error {
+	return filepath.WalkDir(prefix, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.Type()&special == 0 {
+			return err
+		}
+
+		rel, err := filepath.Rel(prefix, path)
+		if err != nil {
+			return err
+		}
+
+		return fmt.Errorf("the step left %s in {{prefix}}, which is a named pipe, a socket or a device", filepath.ToSlash(rel))
+	})
 }
 
 // writeOwn writes a file that oku keeps at the top of the store path dir. It

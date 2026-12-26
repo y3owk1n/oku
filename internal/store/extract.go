@@ -473,6 +473,9 @@ func (w *fileWriter) write(name string, mode fs.FileMode, modified time.Time, r 
 	}
 
 	base := path.Base(name)
+	if err := openable(w.dir, base); err != nil {
+		return err
+	}
 
 	// Owner read and write stay set so oku can delete the file later.
 	f, err := w.dir.OpenFile(base, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode.Perm()|0o600)

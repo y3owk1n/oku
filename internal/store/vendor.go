@@ -535,6 +535,10 @@ func hashTree(dir string) (string, error) {
 			return nil
 		}
 
+		if info.Mode()&special != 0 {
+			return fmt.Errorf("%s is not a regular file", filepath.ToSlash(rel))
+		}
+
 		file, err := os.Open(path)
 		if err != nil {
 			return err
