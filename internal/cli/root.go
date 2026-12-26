@@ -530,6 +530,8 @@ func (e *env) useServices(opts Options) {
 		e.Sigstore = opts.Sigstore
 	}
 
+	e.StallAfter = opts.StallAfter
+
 	if opts.OSVAPI != "" {
 		e.OSVClient.Base = opts.OSVAPI
 	}

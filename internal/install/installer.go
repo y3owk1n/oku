@@ -34,6 +34,9 @@ type Options struct {
 	// Host replaces how oku checks the requirements of [host] on this machine.
 	// Tests set it.
 	Host *host.System
+	// StallAfter replaces how long a server may send nothing in the middle of a
+	// download when set.
+	StallAfter time.Duration
 	// OSVAPI replaces the address of the OSV database when set.
 	OSVAPI string
 	// GitHubAPI, GitHubRaw and GitHubWeb replace the github.com URLs when set.
@@ -94,6 +97,8 @@ type Installer struct {
 	// Transport carries lookups, and StoreTransport carries store downloads.
 	// loadEnv makes each once, so the requests of a command reuse connections.
 	Transport, StoreTransport http.RoundTripper
+	// StallAfter replaces how long a download waits for more bytes when set.
+	StallAfter time.Duration
 	// ForgeHosts are the [forge] hosts of config.toml.
 	ForgeHosts map[string]string
 	// Sigstore checks Sigstore bundles. It loads its trust root once.
@@ -125,6 +130,10 @@ func (e Installer) LockPath() string {
 func (e Installer) Store() *store.Store {
 	s := store.New(e.Root, e.Cache, e.Net, e.StoreTransport)
 	s.Private = e.Hosts.GitHubAsset
+
+	if e.StallAfter != 0 {
+		s.StallAfter = e.StallAfter
+	}
 
 	// The revalidating client answers from what the command already read, so the
 	// install does not ask again for the attestations that inference read.

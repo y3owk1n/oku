@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/pelletier/go-toml/v2"
 
@@ -65,6 +66,8 @@ type Store struct {
 	// a release asset of a private GitHub repo, and the header it needs. It
 	// returns "" when it knows no other address.
 	Private func(ctx context.Context, url string) (string, string, error)
+	// StallAfter is how long a server may send nothing in the middle of a file.
+	StallAfter time.Duration
 	// Sigstore checks the Sigstore bundles a manifest names.
 	Sigstore *sigstore.Verifier
 	// OSV asks whether a package that a vendor step installs is malicious. Nil
@@ -139,6 +142,8 @@ func New(dataDir, cacheDir string, net netpolicy.Policy, transport http.RoundTri
 		cache: cacheDir,
 		http:  &http.Client{Transport: transport, CheckRedirect: forge.CheckRedirect},
 		net:   net,
+
+		StallAfter: time.Minute,
 	}
 }
 

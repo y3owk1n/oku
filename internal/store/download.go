@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"path"
@@ -104,21 +105,13 @@ func (s *Store) downloadOnce(
 
 	defer status.Start(ctx, "downloading %s", url)()
 
-	resp, err := s.get(ctx, url)
-	if err != nil {
-		return "", "", err
-	}
-	defer resp.Body.Close()
-
 	tmp, err := os.CreateTemp(dir, ".partial-*")
 	if err != nil {
 		return "", "", fmt.Errorf("download %s: %w", url, err)
 	}
 	defer os.Remove(tmp.Name())
 
-	hash := sha256.New()
-
-	_, err = io.Copy(io.MultiWriter(tmp, hash), status.Reader(ctx, resp.Body, resp.ContentLength))
+	got, err := s.saveTo(ctx, url, tmp)
 	if closeErr := tmp.Close(); err == nil {
 		err = closeErr
 	}
@@ -127,7 +120,6 @@ func (s *Store) downloadOnce(
 		return "", "", fmt.Errorf("download %s: %w", url, err)
 	}
 
-	got := hex.EncodeToString(hash.Sum(nil))
 	if wantSHA != "" && got != wantSHA {
 		return "", "", fmt.Errorf(
 			"checksum mismatch for %s: expected %s, download is %s",
@@ -217,11 +209,23 @@ func (s *Store) Reachable(ctx context.Context, url string) error {
 }
 
 func (s *Store) get(ctx context.Context, url string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	resp, err := s.request(ctx, url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("download %s: %w", url, err)
 	}
 
+	return resp, nil
+}
+
+// request asks for url with the extra headers in ask. It returns an answer that
+// has the file, or the part of it that a Range in ask names.
+func (s *Store) request(ctx context.Context, url string, ask http.Header) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	maps.Copy(req.Header, ask)
 	req.Header.Set("User-Agent", "oku")
 
 	// Go drops this header when a redirect leaves the host.
@@ -231,32 +235,38 @@ func (s *Store) get(ctx context.Context, url string) (*http.Response, error) {
 
 	resp, err := s.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("download %s: %w", url, err)
+		return nil, err
 	}
 
 	if resp.StatusCode == http.StatusNotFound && s.Private != nil {
-		if private, err := s.privateGet(ctx, url); private != nil || err != nil {
+		if private, err := s.privateGet(ctx, url, ask); private != nil || err != nil {
 			resp.Body.Close()
 
 			return private, err
 		}
 	}
 
-	if resp.StatusCode != http.StatusOK {
+	if !hasFile(resp, ask) {
 		resp.Body.Close()
 
-		return nil, fmt.Errorf("download %s: server returned %s", url, resp.Status)
+		return nil, statusError{resp.StatusCode, resp.Status}
 	}
 
 	return resp, nil
 }
 
+// hasFile reports whether resp has the file, or the part of it that ask names.
+func hasFile(resp *http.Response, ask http.Header) bool {
+	return resp.StatusCode == http.StatusOK ||
+		resp.StatusCode == http.StatusPartialContent && ask.Get("Range") != ""
+}
+
 // privateGet downloads url from the address Private gives, or returns nil when
 // Private knows none. The API answers with a redirect to a signed address.
-func (s *Store) privateGet(ctx context.Context, url string) (*http.Response, error) {
+func (s *Store) privateGet(ctx context.Context, url string, ask http.Header) (*http.Response, error) {
 	api, header, err := s.Private(ctx, url)
 	if err != nil {
-		return nil, fmt.Errorf("download %s: %w", url, err)
+		return nil, err
 	}
 
 	if api == "" {
@@ -265,9 +275,10 @@ func (s *Store) privateGet(ctx context.Context, url string) (*http.Response, err
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, api, nil)
 	if err != nil {
-		return nil, fmt.Errorf("download %s: %w", url, err)
+		return nil, err
 	}
 
+	maps.Copy(req.Header, ask)
 	req.Header.Set("User-Agent", "oku")
 	req.Header.Set("Accept", "application/octet-stream")
 	req.Header.Set("Authorization", header)
@@ -283,13 +294,13 @@ func (s *Store) privateGet(ctx context.Context, url string) (*http.Response, err
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("download %s: %w", url, err)
+		return nil, err
 	}
 
-	if resp.StatusCode != http.StatusOK {
+	if !hasFile(resp, ask) {
 		resp.Body.Close()
 
-		return nil, fmt.Errorf("download %s through the API: server returned %s", url, resp.Status)
+		return nil, fmt.Errorf("through the API: %w", statusError{resp.StatusCode, resp.Status})
 	}
 
 	return resp, nil

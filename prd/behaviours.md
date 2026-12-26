@@ -1215,6 +1215,13 @@ order step in `prd/product.md`.
 - B639 [5] A build step fails when it reads or writes a named pipe, a socket or
   a device that a `run` step left, and when it leaves one in `{{prefix}}`. oku
   does not wait for the named pipe and does not keep the package.
+- B641 [5] When a download breaks off, or the server sends nothing for a minute,
+  oku asks for the rest of the file and checks the digest of the whole file. It
+  asks for the whole file when the server gives no strong ETag and no date, or
+  when the file changed. oku gives up after 5 more tries in a row that each add
+  less than 1 MiB. It does not try again when the first request fails or gets no
+  answer within 5 minutes.
+- B642 [5] oku refuses a download larger than 32 GiB.
 - B410 [5] oku refuses a download that unpacks to more than 32 GiB: an
   archive, a compressed single file, a disk image, or a `.pkg` or `.msi`, whose
   system tool it stops. It refuses an `.xz` file whose header asks for a

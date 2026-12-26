@@ -158,20 +158,22 @@ func (s *Store) substituteFrom(
 
 // downloadEntry saves url to dest and returns a reader that has digested it.
 func (s *Store) downloadEntry(ctx context.Context, url, dest string) (*minisign.Reader, error) {
-	resp, err := s.get(ctx, url)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
 	out, err := os.Create(dest)
 	if err != nil {
 		return nil, err
 	}
 	defer out.Close()
 
-	verifier := minisign.NewReader(resp.Body)
-	if _, err := io.Copy(out, verifier); err != nil {
+	if _, err := s.saveTo(ctx, url, out); err != nil {
+		return nil, err
+	}
+
+	if _, err := out.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+
+	verifier := minisign.NewReader(out)
+	if _, err := io.Copy(io.Discard, verifier); err != nil {
 		return nil, err
 	}
 

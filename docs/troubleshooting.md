@@ -281,6 +281,25 @@ run `oku update ripgrep` to accept the new checksum
 oku cannot tell an upstream that replaced a release file from an attack. Check
 with the author before you run the `oku update`.
 
+## A download breaks off
+
+```
+tool 1.0.0: trying again to download <url> (unexpected EOF)
+```
+
+The connection broke, or the server sent nothing for a minute. oku asks for the
+rest of the file, and you do not need to do anything. When the server cannot
+continue a file, or the file changed, oku downloads it from the start. oku checks
+the digest of the whole file.
+
+oku gives up after 5 more tries in a row that add less than 1 MiB each:
+
+```
+oku: download <url>: unexpected EOF, after 5 more tries
+```
+
+Run the command again later. It downloads the file from the start.
+
 ## The vendored packages changed
 
 ```

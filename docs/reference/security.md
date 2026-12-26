@@ -731,6 +731,7 @@ sandbox. Few packages have them.
   would, through other links too, and refuses the package when a link leads
   outside it. For example, `x -> .` followed by `x/l -> ../outside` fails, although each
   entry looks safe alone.
+- It refuses a download that is larger than 32 GiB, with or without a digest.
 - It refuses a download that unpacks to more than 32 GiB, whether an archive,
   a compressed single file or a disk image. It refuses an `.xz` file that asks
   for a dictionary over 128 MiB, which the decoder would allocate before it
