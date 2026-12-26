@@ -61,14 +61,14 @@ everything except:
 |---|---|
 | Network | All of it, unless the step sets `network = true`. |
 | Your sockets | A step with `network = true` reaches DNS and the sockets in its own directories, and no other unix socket. It cannot connect to your `ssh-agent`, to Docker or to another agent. |
-| Your processes | Sending a signal to a process outside the build. |
+| Your processes | Sending a signal to a process outside the build, attaching a debugger to one, and reading its arguments or environment. |
 | Your home directory | Reading any file or listing any directory in it. Names and sizes stay readable, because paths to the store pass through it. The store and the directories of the `needs` tools stay readable. |
 | Your temporary and cache directories | Reading anything under `/private/var/folders`, where macOS keeps them. |
-| Your preferences and keychain | The `cfprefsd` and `securityd` services, which would otherwise read `~/Library/Preferences` and the keychain for the build. |
+| System services | All except the services for user and group names, notifications and the log. A step with `network = true` also reaches the services for TLS certificates, proxy settings and DNS. A build cannot have a service read your preferences or your keychain. It cannot search your files with Spotlight, and a step without the network cannot have a service download for it. |
 | Writing | Anywhere except the build's source directory, its `HOME` and temporary directory, `{{prefix}}`, `/dev/null` and `/dev/fd`. |
 | Replacing the build's directories | Removing or renaming the source directory or `{{prefix}}`. |
 | Starting programs outside the sandbox | Apple Events, LaunchServices (`open`) and `/bin/launchctl`. launchd itself refuses a new job from a sandboxed process. |
-| Your clipboard | Reading it and writing it, so a build can neither take a password you copied nor leave a command for you to paste. |
+| Your clipboard | Reading it and writing it, so a build can neither take a password you copied nor leave a command for you to paste. The clipboard is a system service. |
 | Terminals | Reading `/dev/tty` and `/dev/ttys*`. |
 
 The tools in `/usr/bin` ask `xcrun` where the real tool is, and `xcrun` caches
@@ -177,6 +177,8 @@ prints the last lines of its output.
   prompt and marks the package impure.
 - A build that reads a file under `/tmp` on Linux, or under your temporary
   directory on macOS, cannot see it. Put the file in the manifest's source.
+- On macOS a tool cannot reach a system service that [the table](#macos) does
+  not name. Console shows `deny(1) mach-lookup` with the name of the service.
 - A build that reads a tool's files in your home directory needs that tool in
   `needs`, or a toolchain package as a dep. See
   [the build environment](manifest.md#the-build-environment).

@@ -29,6 +29,23 @@ func command(ctx context.Context, spec Spec) (*exec.Cmd, string) {
 	return exec.CommandContext(ctx, sandboxExec, args...), ""
 }
 
+// services are the system services a build may use. They answer for user and
+// group names, notifications and the log. Every other service runs outside the
+// sandbox and could do there what the build may not. Spotlight searches the
+// user's home, cfprefsd reads their preferences, and securityd reads their
+// keychain. nsurlsessiond downloads files, also for a step without the network.
+var services = []string{
+	"com.apple.system.opendirectoryd.libinfo", "com.apple.system.opendirectoryd.membership",
+	"com.apple.system.notification_center", "com.apple.logd",
+}
+
+// networkServices are the services that a step with the network may use as well.
+// They check TLS certificates and answer for the proxy settings and DNS.
+var networkServices = []string{
+	"com.apple.trustd", "com.apple.trustd.agent",
+	"com.apple.SystemConfiguration.configd", "com.apple.dnssd.service",
+}
+
 // profile writes the sandbox rules. The read rule is one deny that leaves out
 // the readable paths, because newer macOS does not let a later allow override
 // it. Reads of file names and sizes under Home stay allowed, because resolving
@@ -56,29 +73,36 @@ func profile(spec Spec) string {
 		b.WriteString("))\n")
 	}
 
-	// A build signals its own processes only, not the user's.
-	b.WriteString("(deny signal (require-not (target same-sandbox)))\n")
+	// A build may signal and debug its own processes only. It also cannot read the
+	// arguments and environment of the user's processes, which may hold a token.
+	// The kernel allows that read when either the process-info rule or the sysctl
+	// rule allows it, so the profile needs both.
+	b.WriteString(`(deny signal (require-not (target same-sandbox)))
+(deny mach-priv-task-port (require-not (target same-sandbox)))
+(deny process-info* (require-not (target same-sandbox)))
+(deny sysctl-read (sysctl-name-prefix "kern.procargs"))
+`)
 
 	// A build that could ask LaunchServices, another app or launchd to start a
 	// program would run that program outside the sandbox. launchd itself refuses
 	// a new job from a sandboxed process. It still starts a job that is already
 	// loaded, over the bootstrap port that no rule covers.
 	b.WriteString(`(deny appleevent-send)
-(deny mach-lookup (global-name-prefix "com.apple.coreservices.") (global-name-prefix "com.apple.lsd."))
 (deny process-exec (literal "/bin/launchctl"))
 `)
 
-	// A build that wrote the clipboard could leave a command there for the user to
-	// paste into a shell, and one that read it could take a password.
-	b.WriteString(`(deny mach-lookup (global-name-prefix "com.apple.pasteboard"))
-`)
+	allowed := services
+	if spec.Network {
+		allowed = append(slices.Clone(services), networkServices...)
+	}
 
-	// cfprefsd reads the user's preferences under ~/Library/Preferences for the
-	// build, and securityd answers for the keychain, so the rule on Home below
-	// would not stop either.
-	b.WriteString(`(deny mach-lookup (global-name "com.apple.cfprefsd.agent") (global-name "com.apple.cfprefsd.daemon")` +
-		` (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd"))
-`)
+	b.WriteString("(deny mach-lookup (require-all")
+
+	for _, name := range allowed {
+		fmt.Fprintf(&b, " (require-not (global-name %q))", name)
+	}
+
+	b.WriteString("))\n")
 
 	// The build runs in a session without a terminal, and this also keeps it from
 	// reading what the user types into one.
