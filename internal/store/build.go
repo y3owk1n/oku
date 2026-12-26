@@ -538,6 +538,14 @@ func findNeeds(needs []string) ([]needTool, error) {
 		tools = append(tools, needTool{name: tool, path: found})
 	}
 
+	// cargo runs rustc from PATH, and of the user's tools the build's PATH holds
+	// only these.
+	if slices.Contains(needs, "cargo") && !slices.Contains(needs, "rustc") {
+		if found, err := exec.LookPath("rustc"); err == nil {
+			tools = append(tools, needTool{name: "rustc", path: found})
+		}
+	}
+
 	return tools, nil
 }
 

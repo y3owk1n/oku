@@ -121,6 +121,26 @@ func TestB260AddBuildsACrateFromItsCheckedDownloadWithTheListsRust(t *testing.T)
 	}
 }
 
+func TestB647ACrateBuildsWithTheCargoAndRustcOnPath(t *testing.T) {
+	m := cratesMachine(t, crate{version: "1.2.0"})
+	must(t, os.WriteFile(filepath.Join(m.config, "oku.toml"), nil, 0o644))
+
+	// As with rustup, both are in one directory that is not a system directory.
+	bin := t.TempDir()
+	cargo := strings.Replace(fakeCargo, "#!/bin/sh\n", "#!/bin/sh\nrustc -vV || exit 101\n", 1)
+	must(t, os.WriteFile(filepath.Join(bin, "cargo"), []byte(cargo), 0o755))
+	must(t, os.WriteFile(filepath.Join(bin, "rustc"), []byte("#!/bin/sh\necho rustc\n"), 0o755))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	if out, err := m.run(t, "", "add", "cargo:tool", "--yes"); err != nil {
+		t.Fatalf("add: %v\n%s", err, out)
+	}
+
+	if got := m.toolOutput(t); got != "tool 1.2.0" {
+		t.Fatalf("tool printed %q, want 1.2.0", got)
+	}
+}
+
 func TestB260ACrateWhoseDownloadDoesNotMatchItsChecksumIsRefused(t *testing.T) {
 	m := cratesMachine(t, crate{version: "1.2.0", tampered: true})
 
