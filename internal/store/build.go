@@ -418,9 +418,6 @@ func (s *Store) Build(
 		URL: result.SourceURL, SHA256: result.SHA256, VendorSHA256: result.VendorSHA256,
 		DepDLLs: depDLLs, Build: true,
 	})
-	if err == nil {
-		err = inside(prefix, metaFile)
-	}
 
 	// The meta file marks a finished build, so the record comes first.
 	var tree map[string]string
@@ -429,7 +426,7 @@ func (s *Store) Build(
 	}
 
 	if err == nil {
-		err = durable.WriteFile(filepath.Join(prefix, metaFile), meta, 0o644)
+		err = writeOwn(prefix, metaFile, meta, 0o644)
 	}
 
 	if err == nil {
@@ -440,7 +437,7 @@ func (s *Store) Build(
 	if err != nil {
 		os.RemoveAll(prefix)
 
-		return Realized{}, fmt.Errorf("write %s: %w", metaFile, err)
+		return Realized{}, fmt.Errorf("record the build: %w", err)
 	}
 
 	result.MissingDeps = s.missingDeps(prefix, opts.RuntimeDeps)
@@ -853,7 +850,7 @@ func runCommand(
 		cmd.Stdout, cmd.Stderr = io.MultiWriter(&output, log), io.MultiWriter(&output, log)
 	}
 
-	if err := sandbox.Run(cmd); err != nil {
+	if err := runBox(cmd, box); err != nil {
 		lines := strings.Split(strings.TrimRight(output.String(), "\n"), "\n")
 		if len(lines) > outputTail {
 			lines = lines[len(lines)-outputTail:]
@@ -863,6 +860,25 @@ func runCommand(
 	}
 
 	return why, nil
+}
+
+// errReplaced reports a command that left something else in place of a
+// directory of its build.
+var errReplaced = errors.New("the command removed or replaced a directory of the build")
+
+// runBox runs cmd, which sandbox.Command made from box. It fails with
+// errReplaced when a directory of box is gone or is a link now. oku and the next
+// command use those directories, and would follow a link out of the build.
+func runBox(cmd *exec.Cmd, box sandbox.Spec) error {
+	err := sandbox.Run(cmd)
+
+	for _, dir := range append(slices.Clone(box.Writable), box.Dir) {
+		if info, statErr := os.Lstat(dir); statErr != nil || !info.IsDir() {
+			return errors.Join(err, fmt.Errorf("%w: %s", errReplaced, dir))
+		}
+	}
+
+	return err
 }
 
 // buildLaunchers returns the launchers of the app entries that the install
@@ -1093,6 +1109,32 @@ func inside(dir, rel string) error {
 	}
 
 	return nil
+}
+
+// writeOwn writes a file that oku keeps at the top of the store path dir. It
+// replaces a file that a command of the package left under that name, and fails
+// on a link that leads outside dir.
+func writeOwn(dir, name string, data []byte, mode fs.FileMode) error {
+	if err := inside(dir, name); err != nil {
+		return err
+	}
+
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+
+	if err := root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+
+	f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	if err != nil {
+		return err
+	}
+
+	return durable.Write(f, data)
 }
 
 // BuildOptions are the inputs of a build besides the manifest.

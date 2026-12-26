@@ -400,7 +400,7 @@ func (s *Store) Realize(
 
 	// The meta file marks the path complete, so it and the names in the folder
 	// reach the disk before the rename publishes them.
-	if err := durable.WriteFile(filepath.Join(tmp, metaFile), meta, 0o644); err != nil {
+	if err := writeOwn(tmp, metaFile, meta, 0o644); err != nil {
 		return Realized{}, fmt.Errorf("write %s: %w", metaFile, err)
 	}
 

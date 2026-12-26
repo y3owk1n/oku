@@ -25,7 +25,9 @@ These steps run outside the sandbox, after `run` steps that could leave
 symlinks in the source directory and in `{{prefix}}`. oku follows such a link
 only while it stays inside the directory it is in. A step that reaches a link
 leading outside fails, so a `run` step cannot use one to make oku read your
-files or write elsewhere. When a command ends, oku stops its process group, and
+files or write elsewhere. A step also fails when it removes or replaces the
+source directory or `{{prefix}}` itself. To start over, delete the files in the
+directory and keep the directory. When a command ends, oku stops its process group, and
 on Linux with the sandbox everything in its PID namespace. On macOS, and on
 Linux without the sandbox, a process that starts a session of its own outlives
 the command and could still change a link while oku works.
@@ -64,6 +66,7 @@ everything except:
 | Your temporary and cache directories | Reading anything under `/private/var/folders`, where macOS keeps them. |
 | Your preferences and keychain | The `cfprefsd` and `securityd` services, which would otherwise read `~/Library/Preferences` and the keychain for the build. |
 | Writing | Anywhere except the build's source directory, its `HOME` and temporary directory, `{{prefix}}`, `/dev/null` and `/dev/fd`. |
+| Replacing the build's directories | Removing or renaming the source directory or `{{prefix}}`. |
 | Starting programs outside the sandbox | Apple Events, LaunchServices (`open`) and `/bin/launchctl`. launchd itself refuses a new job from a sandboxed process. |
 | Your clipboard | Reading it and writing it, so a build can neither take a password you copied nor leave a command for you to paste. |
 | Terminals | Reading `/dev/tty` and `/dev/ttys*`. |
