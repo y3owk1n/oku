@@ -151,8 +151,8 @@ func hostSockets() []string {
 // writable paths, gives the build a /dev and a keyring of its own, and replaces
 // itself with the build command.
 func Init() error {
-	// Capabilities, no_new_privs, Landlock and the session keyring belong to a
-	// thread. Without the lock, Go may run the exec on a thread that still has
+	// Capabilities, no_new_privs, Landlock, seccomp and the session keyring belong
+	// to a thread. Without the lock, Go may run the exec on a thread that still has
 	// its capabilities.
 	runtime.LockOSThread()
 
@@ -251,6 +251,10 @@ func Init() error {
 	}
 
 	if err := os.Chdir(spec.Dir); err != nil {
+		return err
+	}
+
+	if err := filterSockets(); err != nil {
 		return err
 	}
 

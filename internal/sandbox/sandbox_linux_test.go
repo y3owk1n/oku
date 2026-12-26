@@ -3,8 +3,10 @@ package sandbox_test
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -76,6 +78,81 @@ func TestB637BuildCommandCannotReadSharedMemoryOrKeysOfTheUser(t *testing.T) {
 
 	if out, err := run(dir, probe); err != nil || strings.TrimSpace(out) != "" {
 		t.Fatalf("a build command reached what the user's processes share: %v\n%s", err, out)
+	}
+}
+
+// socketProbe prints the name of each kind of socket it can open.
+const socketProbe = `package main
+
+import (
+	"fmt"
+	"runtime"
+	"syscall"
+	"unsafe"
+)
+
+func main() {
+	socket := map[string]uintptr{"386": 359, "amd64": 41, "arm64": 198}[runtime.GOARCH]
+	for _, kind := range []struct {
+		name         string
+		family, kind uintptr
+	}{{"unix", 1, 1}, {"inet", 2, 1}, {"inet6", 10, 1}, {"netlink", 16, 3}, {"alg", 38, 5}, {"vsock", 40, 1}} {
+		if _, _, errno := syscall.RawSyscall(socket, kind.family, kind.kind, 0); errno == 0 {
+			fmt.Println(kind.name)
+		}
+	}
+	var params [120]byte
+	if _, _, errno := syscall.RawSyscall(425, 1, uintptr(unsafe.Pointer(&params)), 0); errno == 0 {
+		fmt.Println("io_uring")
+	}
+	if runtime.GOARCH == "386" {
+		if _, err := syscall.Socket(40, 1, 0); err == nil {
+			fmt.Println("vsock through socketcall")
+		}
+	}
+}
+`
+
+func TestB640BuildCommandOpensOnlyUnixIPAndNetlinkSockets(t *testing.T) {
+	needSandbox(t)
+
+	arches := []string{runtime.GOARCH}
+	if runtime.GOARCH == "amd64" {
+		arches = append(arches, "386")
+	}
+
+	for _, arch := range arches {
+		t.Run(arch, func(t *testing.T) {
+			dir := t.TempDir()
+			probe := filepath.Join(dir, "probe")
+			must(t, os.WriteFile(probe+".go", []byte(socketProbe), 0o644))
+
+			build := exec.Command("go", "build", "-o", probe, probe+".go")
+			build.Env = append(os.Environ(), "GOARCH="+arch, "CGO_ENABLED=0")
+
+			if out, err := build.CombinedOutput(); err != nil {
+				t.Fatalf("build the probe: %v\n%s", err, out)
+			}
+
+			outside, err := exec.Command(probe).Output()
+			if err != nil && os.Getenv("OKU_TEST_REQUIRE_SANDBOX") == "" {
+				t.Skipf("this host does not run %s programs: %v", arch, err)
+			}
+			must(t, err)
+
+			var want []string
+
+			for _, kind := range strings.Fields(string(outside)) {
+				if slices.Contains([]string{"unix", "inet", "inet6", "netlink"}, kind) {
+					want = append(want, kind)
+				}
+			}
+
+			out, err := run(dir, "./probe")
+			if err != nil || !slices.Equal(strings.Fields(out), want) {
+				t.Fatalf("a build command opens %q, want %q: %v", strings.Fields(out), want, err)
+			}
+		})
 	}
 }
 
