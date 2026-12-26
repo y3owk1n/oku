@@ -83,12 +83,16 @@ func un7z(f *os.File, root *os.Root, strip int) (err error) {
 	// The 7z library panics on some damaged headers.
 	defer func() {
 		if cause := recover(); cause != nil {
-			err = fmt.Errorf("the 7z archive is damaged: %v", cause)
+			err = fmt.Errorf("%w: %v", errDamaged7z, cause)
 		}
 	}()
 
 	info, err := f.Stat()
 	if err != nil {
+		return err
+	}
+
+	if err := check7z(f, info.Size()); err != nil {
 		return err
 	}
 

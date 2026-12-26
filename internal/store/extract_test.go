@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"testing"
 
@@ -108,12 +107,6 @@ func FuzzB644ExtractEntries(f *testing.F) {
 	})
 }
 
-// manyFiles reports a 7z header that may hold a number above two million, such as
-// a count of files that the test machine has no memory for.
-func manyFiles(header string) bool {
-	return slices.Max([]byte(header+"\x00")) >= 0xe0
-}
-
 // FuzzB644Extract7z unpacks 7z archives with any header and the right checksums,
 // which FuzzB644Extract cannot guess.
 func FuzzB644Extract7z(f *testing.F) {
@@ -123,23 +116,22 @@ func FuzzB644Extract7z(f *testing.F) {
 
 	f.Add("data", "\x01"+streams+"\x05\x01"+name+"\x00\x00", 0)
 	f.Add("..\\x", "\x01"+streams+"\x05\x01"+name+link+"\x00\x00", 0)
+	// More files, or more memory for a decompressor, than an archive can need.
+	f.Add("data", "\x01"+streams+"\x05\xf0\xff\xff\xff\xff\x00\x00", 0)
+	f.Add("data", "\x01\x04\x06\x00\x01\x09\x04\x00\x07\x0b\x01\x00\x01\x23\x03\x04\x01\x05\x06\x00\x00\x00\x80"+
+		"\x0c\x04\x00\x00\x05\x01"+name+"\x00\x00", 0)
 	// No streams, and a file that needs one.
 	f.Add("", "\x01\x05\x01\x00\x00", 0)
 
 	f.Fuzz(func(t *testing.T, packed, header string, strip int) {
-		if len(packed)+len(header) > 8<<10 || strip < 0 || manyFiles(header) {
+		if len(packed)+len(header) > 8<<10 || strip < 0 {
 			t.Skip()
 		}
 
-		start := binary.LittleEndian.AppendUint64(nil, uint64(len(packed)))
-		start = binary.LittleEndian.AppendUint64(start, uint64(len(header)))
-		start = binary.LittleEndian.AppendUint32(start, crc32.ChecksumIEEE([]byte(header)))
-
-		data := append(bytes.Clone(magic7z), 0, 4)
-		data = binary.LittleEndian.AppendUint32(data, crc32.ChecksumIEEE(start))
-		data = append(append(append(data, start...), packed...), header...)
-
-		extractInside(t, data, strip)
+		data := sevenZipOf(packed, header)
+		if used := extractInside(t, data, strip); used > maxAlloc {
+			t.Errorf("unpacking %d bytes allocated %d MiB", len(data), used>>20)
+		}
 	})
 }
 
@@ -300,6 +292,18 @@ func zipOf(tb testing.TB, entries string) []byte {
 	return out.Bytes()
 }
 
+// sevenZipOf returns a 7z archive of the packed streams and header, with the right
+// checksums.
+func sevenZipOf(packed, header string) []byte {
+	start := binary.LittleEndian.AppendUint64(nil, uint64(len(packed)))
+	start = binary.LittleEndian.AppendUint64(start, uint64(len(header)))
+	start = binary.LittleEndian.AppendUint32(start, crc32.ChecksumIEEE([]byte(header)))
+
+	data := append(bytes.Clone(magic7z), 0, 4)
+	data = binary.LittleEndian.AppendUint32(data, crc32.ChecksumIEEE(start))
+	return append(append(append(data, start...), packed...), header...)
+}
+
 func debOf(data []byte) []byte {
 	var out bytes.Buffer
 
@@ -308,4 +312,23 @@ func debOf(data []byte) []byte {
 	out.Write(data)
 
 	return out.Bytes()
+}
+
+func TestB649A7zArchiveThatClaimsTooMuchIsRefusedBeforeItIsRead(t *testing.T) {
+	const streams = "\x04\x06\x00\x01\x09\x04\x00\x07\x0b\x01\x00"
+
+	for name, c := range map[string]struct{ header, want string }{
+		"files":   {"\x01" + streams + "\x01\x01\x00\x0c\x04\x00\x00\x05\xf0\xff\xff\xff\xff\x00\x00", "claims 4294967295 entries"},
+		"no room": {"\x01" + streams + "\x01\x01\x00\x0c\x04\x00\x00\x05\x05\x00\x00", "claims 5 entries"},
+		"memory":  {"\x01" + streams + "\x01\x23\x03\x04\x01\x05\x06\x00\x00\x00\x80\x0c\x04\x00\x00\x05\x01\x00\x00", "needs 2048 MiB"},
+	} {
+		src, dest := filepath.Join(t.TempDir(), "src"), t.TempDir()
+		if err := os.WriteFile(src, sevenZipOf("data", c.header), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := extract(src, dest, 0); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error with %q, got %v", name, c.want, err)
+		}
+	}
 }

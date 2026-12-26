@@ -1231,6 +1231,9 @@ order step in `prd/product.md`.
   archive, a compressed single file, a disk image, or a `.pkg` or `.msi`, whose
   system tool it stops. It refuses an `.xz` file whose header asks for a
   dictionary over 128 MiB before it allocates it.
+- B649 [5] oku refuses a 7z archive that claims more than 1,048,576 files, more
+  files than its header has room for, or a decompressor that needs more than
+  512 MiB, before it allocates memory for them.
 - B35 [5] With no matching artifact, or with `--from-source`, oku runs
   `[build]` steps in order and installs what `install` steps name. The lock
   records the strategy, so `sync` builds on that platform too.
