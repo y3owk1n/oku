@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/logo/icon.svg" width="128" alt="">
+
 # oku
 
 **Your machine, from one file.**
