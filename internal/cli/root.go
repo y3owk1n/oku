@@ -185,7 +185,7 @@ func NewRootCmd(opts Options) *cobra.Command {
 		}
 	}
 
-	// The Linux sandbox re-runs oku inside new namespaces to finish the setup.
+	// The sandbox runs oku again inside itself, to run the build command from there.
 	// With "check" it only reports whether this host can sandbox.
 	root.AddCommand(&cobra.Command{
 		Use:    sandbox.InitCommand,

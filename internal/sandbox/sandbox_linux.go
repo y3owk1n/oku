@@ -21,9 +21,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// specEnv carries the Spec to the init process.
-const specEnv = "OKU_SANDBOX_SPEC"
-
 var (
 	probeOnce sync.Once
 	probeWhy  string

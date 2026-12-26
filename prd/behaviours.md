@@ -1335,6 +1335,9 @@ order step in `prd/product.md`.
   the one `ssh-agent` keeps under `/tmp` or Docker's.
 - B494 [6] On Linux and macOS a `run` step cannot signal a process of the
   user's. On Linux it cannot see one either.
+- B650 [6] When a `run` step in the sandbox ends or is interrupted, oku stops
+  every process the step left running, also one in a session of its own. On
+  macOS the step fails when oku cannot stop them all.
 - B495 [6] On macOS a `run` step cannot read or change the user's clipboard.
 - B635 [6] On macOS a `run` step cannot read the arguments or the environment of
   a process of the user's, and cannot attach a debugger to one.

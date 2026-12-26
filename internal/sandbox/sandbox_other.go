@@ -17,7 +17,7 @@ func command(context.Context, Spec) (*exec.Cmd, string) {
 	return nil, unavailable()
 }
 
-// Init only exists for the Linux sandbox.
+// Init only exists for the sandboxes of Linux and macOS.
 func Init() error {
-	return errors.New("sandbox-init is only used on Linux")
+	return errors.New("sandbox-init is only used on Linux and macOS")
 }
