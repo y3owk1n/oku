@@ -78,7 +78,14 @@ func decompress(r io.Reader) (io.Reader, error) {
 
 // un7z unpacks a 7z archive. An archive made on Windows has no unix modes, so
 // oku writes its files with the default mode.
-func un7z(f *os.File, root *os.Root, strip int) error {
+func un7z(f *os.File, root *os.Root, strip int) (err error) {
+	// The 7z library panics on some damaged headers.
+	defer func() {
+		if cause := recover(); cause != nil {
+			err = fmt.Errorf("the 7z archive is damaged: %v", cause)
+		}
+	}()
+
 	info, err := f.Stat()
 	if err != nil {
 		return err
