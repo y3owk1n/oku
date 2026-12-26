@@ -24,7 +24,8 @@ type Spec struct {
 	// Readable are paths the command may read even when they are inside Home, such
 	// as the store and the directories of the needs tools.
 	Readable []string
-	// Writable are the only paths the command may write to.
+	// Writable are the only paths the command may write to. On macOS and Linux the
+	// command cannot remove or replace one of them.
 	Writable []string
 	// Network lets the command use the network. A step sets it with network = true.
 	Network bool

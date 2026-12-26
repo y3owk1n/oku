@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,10 +34,29 @@ func writeTree(dir string) (map[string]string, error) {
 	var b strings.Builder
 
 	for _, rel := range slices.Sorted(maps.Keys(tree)) {
-		fmt.Fprintf(&b, "%s\t%s\n", tree[rel], rel)
+		fmt.Fprintf(&b, "%s\t%s\n", quoteName(tree[rel]), quoteName(rel))
 	}
 
-	return tree, os.WriteFile(filepath.Join(dir, treeFile), []byte(b.String()), 0o444)
+	return tree, writeOwn(dir, treeFile, []byte(b.String()), 0o444)
+}
+
+// quoteName quotes a name that would break the lines of treeFile, so that a
+// file name with a line break in it cannot add a line of its own.
+func quoteName(name string) string {
+	if strings.ContainsAny(name, "\t\n\r") {
+		return strconv.Quote(name)
+	}
+
+	return name
+}
+
+// unquoteName undoes quoteName. A name that only looks quoted stays as it is.
+func unquoteName(name string) string {
+	if raw, err := strconv.Unquote(name); err == nil && quoteName(raw) == name {
+		return raw
+	}
+
+	return name
 }
 
 // Record writes the record of the store path at path as it is now. It refuses
@@ -192,7 +212,7 @@ func Check(path string) ([]Change, error) {
 			return nil, fmt.Errorf("%s: a line of %s has no path", filepath.Base(path), treeFile)
 		}
 
-		recorded[rel] = what
+		recorded[unquoteName(rel)] = unquoteName(what)
 	}
 
 	if err := lines.Err(); err != nil {

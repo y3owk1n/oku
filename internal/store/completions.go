@@ -66,12 +66,12 @@ func generateCompletions(
 			cmd.Stderr = io.MultiWriter(&stderr, log)
 		}
 
-		err = sandbox.Run(cmd)
+		err = runBox(cmd, box)
 		if err == nil && stdout.Len() == 0 {
 			err = errors.New("printed nothing")
 		}
 
-		if err != nil && name == "pwsh" {
+		if err != nil && name == "pwsh" && !errors.Is(err, errReplaced) {
 			continue
 		}
 

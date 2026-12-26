@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 )
 
@@ -97,6 +98,12 @@ func profile(spec Spec) string {
 
 	for _, path := range spec.Writable {
 		fmt.Fprintf(&b, "(allow file-write* (subpath %q))\n", path)
+	}
+
+	// With a link in place of the prefix or the source directory, the next command
+	// could write where the link leads, and oku would follow it there.
+	for _, path := range append(slices.Clone(spec.Writable), spec.Dir) {
+		fmt.Fprintf(&b, "(deny file-write-unlink (literal %q))\n", path)
 	}
 
 	// Shells and compilers write to these devices.

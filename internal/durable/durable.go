@@ -14,7 +14,12 @@ func WriteFile(path string, data []byte, mode fs.FileMode) error {
 		return err
 	}
 
-	_, err = f.Write(data)
+	return Write(f, data)
+}
+
+// Write writes data to f, flushes it to disk and closes f.
+func Write(f *os.File, data []byte) error {
+	_, err := f.Write(data)
 	if err == nil {
 		err = f.Sync()
 	}

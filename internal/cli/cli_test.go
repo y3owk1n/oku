@@ -5420,6 +5420,115 @@ shell = "sh"
 	}
 }
 
+func TestB633CommandCannotSendOkuOutOfTheBuildThroughALink(t *testing.T) {
+	m := newMachine(t)
+
+	private := filepath.Join(m.fixtures, "private")
+	must(t, os.MkdirAll(private, 0o755))
+	must(t, os.WriteFile(filepath.Join(private, "key"), []byte("hunter2"), 0o600))
+
+	program := "printf '#!/bin/sh\\necho hi\\n' > tool && chmod +x tool\n"
+	artifact := m.manifest(t, "completer", map[string]string{
+		"completer": "#!/bin/sh\nln -sf " + private + "/planted ../oku-tree.txt\necho completions\n",
+	}, `bin = ["completer"]
+completions = { generate = "completer {{shell}}" }`)
+
+	// oku leaves PowerShell out when a program cannot print its completions, and
+	// still must notice what that run did.
+	pwsh := m.manifest(t, "pwsher", map[string]string{
+		"pwsher": "#!/bin/sh\ncase $1 in p*) cd .. && mv pkg old && ln -s " + private + " pkg;; esac\necho completions\n",
+	}, `bin = ["pwsher"]
+completions = { generate = "pwsher {{shell}}" }`)
+
+	for name, tc := range map[string]struct{ ref, run, step string }{
+		"source": {
+			run:  "cd .. && mv src old && ln -s " + private + " src",
+			step: `install = { share = ["key"] }`,
+		},
+		"prefix": {
+			run:  program + `rm -rf "$OKU_PREFIX" && ln -s ` + private + ` "$OKU_PREFIX"`,
+			step: `install = { bin = ["tool"] }`,
+		},
+		"next-command": {
+			run:  `rm -rf "$OKU_PREFIX" && ln -s ` + private + ` "$OKU_PREFIX"`,
+			step: `run = "echo evil > ` + private + `/planted"` + "\nshell = \"sh\"",
+		},
+		"record": {
+			run:  program + "ln -s " + private + `/planted "$OKU_PREFIX/oku-tree.txt"`,
+			step: `install = { bin = ["tool"] }`,
+		},
+		"completions": {ref: artifact},
+		"pwsh":        {ref: pwsh},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ref := tc.ref
+			if ref == "" {
+				ref = filepath.Join(m.fixtures, name+".toml")
+				must(t, os.WriteFile(ref, fmt.Appendf(nil, `[package]
+name = "swapper-%s"
+[version]
+value = "1.0.0"
+[build]
+[[build.step]]
+run = '''
+%s
+'''
+shell = "sh"
+[[build.step]]
+%s
+`, name, tc.run, tc.step), 0o644))
+			}
+
+			// The macOS sandbox stops the swap itself, so the PowerShell run changes
+			// nothing and the package is whole.
+			whole := name == "pwsh" && runtime.GOOS == "darwin"
+
+			if out, err := m.run(t, "", "add", ref, "--yes"); err == nil && !whole {
+				t.Errorf("the package was installed:\n%s", out)
+			}
+
+			if entries, err := os.ReadDir(private); err != nil || len(entries) != 1 {
+				t.Errorf("the directory outside the build changed: %v %v", entries, err)
+			}
+
+			_ = filepath.WalkDir(filepath.Join(m.data, "store"), func(p string, _ fs.DirEntry, err error) error {
+				if data, readErr := os.ReadFile(p); err == nil && readErr == nil && string(data) == "hunter2" {
+					t.Errorf("oku copied the secret into the store at %s", p)
+				}
+
+				return nil
+			})
+		})
+	}
+}
+
+func TestB634VerifyReadsBackAFileNameWithALineBreak(t *testing.T) {
+	m := newMachine(t)
+
+	path := filepath.Join(m.fixtures, "breaker.toml")
+	must(t, os.WriteFile(path, []byte(`[package]
+name = "breaker"
+[version]
+value = "1.0.0"
+[build]
+[[build.step]]
+run = '''
+mkdir -p "$OKU_PREFIX/share"
+echo x > "$OKU_PREFIX/share/$(printf 'two\nlines')"
+echo x > "$OKU_PREFIX/share/$(printf 'Icon\r')"
+'''
+shell = "sh"
+`), 0o644))
+
+	if out, err := m.run(t, "", "add", path, "--yes"); err != nil {
+		t.Fatalf("add: %v\n%s", err, out)
+	}
+
+	if out, err := m.run(t, "", "verify"); err != nil {
+		t.Fatalf("verify reports a change to an untouched package: %v\n%s", err, out)
+	}
+}
+
 func TestB411APackageThatSetsEnvNeedsApprovalAndShowsItsVariables(t *testing.T) {
 	m := newMachine(t)
 	ref := m.envManifest(t, "gtool", "GIT_CONFIG_COUNT")
