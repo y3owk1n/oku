@@ -1207,6 +1207,11 @@ order step in `prd/product.md`.
   `{{prefix}}`. oku writes nothing outside them and copies no file from
   outside into the store. When a build command ends, oku kills what it left
   running.
+- B633 [5] A package fails when its `run` step or completions command removes
+  the source directory or `{{prefix}}`, or puts a link in place of one. It also
+  fails when the command leaves a link that leads outside under the name of a
+  file that oku writes, such as `oku-tree.txt`. Neither oku nor a later step
+  reads or writes where the link leads.
 - B410 [5] oku refuses a download that unpacks to more than 32 GiB: an
   archive, a compressed single file, a disk image, or a `.pkg` or `.msi`, whose
   system tool it stops. It refuses an `.xz` file whose header asks for a
@@ -1730,6 +1735,9 @@ order step in `prd/product.md`.
   changed, appeared or went away since oku installed it, leaves out
   `__pycache__` folders, and exits with code 1. `--repair` removes those
   packages, and the next `sync` installs them again.
+- B634 [10] `oku verify` reports no change for an untouched package that has a
+  tab or a line break in a file name. Such a name adds no line to the record of
+  the package's files.
 - B512 [10] `oku verify` notes a package that oku installed before it recorded
   files, and does not fail for it.
 - B515 [10] `oku verify --record` records the files of each package that has
