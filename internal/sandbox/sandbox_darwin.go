@@ -7,17 +7,22 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 )
 
 const sandboxExec = "/usr/bin/sandbox-exec"
 
-func unavailable() string {
-	if _, err := exec.LookPath(sandboxExec); err != nil {
-		return sandboxExec + " is missing"
+// unavailable tries a profile once. macOS refuses a sandbox inside another one,
+// such as when a sandboxed app runs oku. It allows a profile that denies nothing
+// there, so this one denies the network.
+var unavailable = sync.OnceValue(func() string {
+	out, err := exec.Command(sandboxExec, "-p", "(version 1)(allow default)(deny network*)", "/usr/bin/true").CombinedOutput()
+	if err == nil {
+		return ""
 	}
 
-	return ""
-}
+	return strings.TrimSpace(fmt.Sprintf("%s does not start (%v %s", sandboxExec, err, out)) + ")"
+})
 
 func command(ctx context.Context, spec Spec) (*exec.Cmd, string) {
 	if why := unavailable(); why != "" {

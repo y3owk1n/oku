@@ -15,11 +15,15 @@ A package's code runs in the sandbox, and nothing else does:
   program
 
 oku does `fetch`, `extract`, `patch`, `install` and `copy` steps itself, and
-unpacks downloads itself. It never runs a script that a package ships, such as
-the maintainer scripts of a `.deb` or the install scripts of a `.pkg`. The one
-exception is an `.msi`, which oku unpacks with `msiexec /a`, and msiexec runs
-any actions the package authors for that administrative install, outside the
-sandbox. Few packages have such actions.
+unpacks downloads itself. For a `.pkg` it runs macOS's `pkgutil` in the sandbox
+without the network, and `pkgutil` can write only to the folder that oku unpacks
+into. For a `.dmg`, macOS mounts the image outside the sandbox.
+
+oku never runs a script that a package ships, such as the maintainer scripts of a
+`.deb` or the install scripts of a `.pkg`. The one exception is an `.msi`, which
+oku unpacks with `msiexec /a`, and msiexec runs any actions the package authors
+for that administrative install, outside the sandbox. Few packages have such
+actions.
 
 These steps run outside the sandbox, after `run` steps that could leave
 symlinks in the source directory and in `{{prefix}}`. oku follows such a link
@@ -86,6 +90,10 @@ that is already loaded, such as a service that `oku service` or another app
 installed. That job runs its own program with its own arguments, and nothing
 that the build wrote. No sandbox rule covers the bootstrap port.
 
+macOS refuses a sandbox inside another one. oku finds that out by running a
+command that does nothing in a sandbox once. When a sandboxed app runs oku, oku
+builds [without a sandbox](#without-a-sandbox).
+
 ## Linux
 
 oku starts each command in new user, mount, network, pid and ipc namespaces, and
@@ -132,8 +140,8 @@ See [Windows](../guides/windows.md#build-from-source).
 
 ## Without a sandbox
 
-On Windows and on a Linux host that forbids the namespaces, oku still builds,
-and tells you three times:
+On Windows, on a Linux host that forbids the namespaces, and inside another
+sandbox on macOS, oku still builds, and tells you three times:
 
 - The approval prompt says so before you answer:
 
