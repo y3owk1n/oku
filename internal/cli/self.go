@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/y3owk1n/oku/internal/expose"
+	"github.com/y3owk1n/oku/internal/sandbox"
 	"github.com/y3owk1n/oku/internal/service"
 	"github.com/y3owk1n/oku/internal/source"
 	"github.com/y3owk1n/oku/internal/trash"
@@ -108,7 +109,12 @@ func runUninstall(
 		return err
 	}
 
-	needsRoot := e.Root != e.data
+	profile := sandbox.HasAppArmorProfile()
+	if profile {
+		fmt.Fprintf(out, "  AppArmor profile    %s%s\n", sandbox.AppArmorProfile, s.Warn(" (needs administrator rights)"))
+	}
+
+	needsRoot := e.Root != e.data || profile
 
 	for _, item := range ledger.Items {
 		note := ""
@@ -178,6 +184,12 @@ func runUninstall(
 		return err
 	}
 
+	if profile && system {
+		if err := removeAppArmorProfile(cmd.Context(), opts); err != nil {
+			return err
+		}
+	}
+
 	notOkus, err := removeConfig(e.Config, keepList)
 	if err != nil {
 		return fmt.Errorf("remove %s: %w", e.Config, err)
@@ -233,6 +245,12 @@ func runUninstall(
 		left("left in place, empty:", []string{emptyRoot})
 		fmt.Fprintln(out, "remove it with:")
 		commands("sudo rmdir " + emptyRoot)
+	}
+
+	if profile && !system {
+		left("left in place, because removing it needs administrator rights:", []string{sandbox.AppArmorProfile})
+		fmt.Fprintln(out, "remove it with:")
+		commands("sudo "+appArmorParser+" --remove "+sandbox.AppArmorProfile, "sudo rm "+sandbox.AppArmorProfile)
 	}
 
 	if len(stay) > 0 {

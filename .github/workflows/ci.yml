@@ -44,13 +44,15 @@ jobs:
         with:
           version: nightly
       - run: go vet ./...
-      # AppArmor on Ubuntu blocks the build sandbox. B407 is about such a host, and
-      # the other tests need the sandbox.
+      # AppArmor on Ubuntu blocks the build sandbox. B407 and B643 are about such
+      # a host, and the other tests need the sandbox.
       - name: go test without the build sandbox
         if: runner.os == 'Linux'
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
           go test -v -run TestB407 ./internal/cli
+          go build -o "$RUNNER_TEMP/oku-apparmor" ./cmd/oku
+          OKU="$RUNNER_TEMP/oku-apparmor" .github/scripts/live-apparmor.sh
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The cli tests set HOME for the whole process, so the script runs them as
       # parallel processes, split by name. Windows skips them.

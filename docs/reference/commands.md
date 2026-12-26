@@ -853,14 +853,19 @@ postgres: stopped
 
 ```
 oku setup --system [--yes]
+oku setup --sandbox [--yes]
 ```
 
-Moves the store to a shared root that is the same path on every machine, so
-builds from source can be shared. See [Build caches](../guides/build-caches.md).
+Sets up what needs administrator rights once. Pass one of the two flags.
+
+`--system` moves the store to a shared root that is the same path on every
+machine, so builds from source can be shared. See
+[Build caches](../guides/build-caches.md).
 
 | Flag | Effect |
 |---|---|
-| `--system` | Required. Without it `oku setup` fails and does nothing. |
+| `--system` | Moves the store to the shared root. |
+| `--sandbox` | Lets oku run builds in its [sandbox](sandbox.md#linux) on Ubuntu 24.04 and later. |
 | `--yes`, `-y` | Does not ask. |
 
 ```
@@ -873,15 +878,35 @@ run oku sync to install your packages there, then oku gc to delete the old copie
 ```
 
 - The root is `/opt/oku`, and `%ProgramData%\oku` on Windows.
-- It is the one command that asks for administrator rights for itself. It
-  runs one command through `sudo`, or through the consent prompt on Windows.
-  Run as root, it does not call `sudo`.
+- `oku setup` is the one command that asks for administrator rights for itself.
+  `--system` runs one command through `sudo`, or through the consent prompt on
+  Windows. Run as root, it does not call `sudo`.
 - The directory belongs to your user, so nothing after this needs `sudo`.
 - oku writes `store_root` to [`config.toml`](oku-toml.md#configtoml).
 - Packages stay in the old store until `oku sync` installs them under the new
   root. Older generations still point at the old store, so rollback works, and
   `oku gc` covers both stores.
 - Profiles, the ledger and approvals stay in the data directory.
+
+`--sandbox` is for a Linux host whose AppArmor policy blocks the sandbox:
+
+```
+$ oku setup --sandbox
+this creates and loads, with administrator rights:
+  /etc/apparmor.d/oku  lets /home/you/.local/bin/oku create user namespaces
+✓ continue? yes
+✓ builds from source now run in a sandbox
+```
+
+- The restriction stays on for every other program.
+- The profile names the path of the oku binary. `oku self update` keeps that
+  path. After you move the binary, run the command again.
+- A program that oku starts, such as in `oku run` or `oku shell`, can create user
+  namespaces too. So can a program that replaces the oku binary, which your user
+  owns.
+- `oku self uninstall` removes the profile.
+- On a host where AppArmor does not block the sandbox, the command changes
+  nothing. It says that the sandbox works already, or why it does not start.
 
 ## History
 

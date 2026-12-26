@@ -58,6 +58,11 @@ func unavailable() string {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			probeWhy = "this host does not let an unprivileged user set up namespaces (" +
 				strings.TrimSpace(err.Error()+" "+string(out)) + ")"
+
+			// With the profile in place the cause is another one, which the error names.
+			if AppArmorBlocks() && !HasAppArmorProfile() {
+				probeWhy = "AppArmor blocks it (`oku setup --sandbox` allows it for oku)"
+			}
 		}
 	})
 
