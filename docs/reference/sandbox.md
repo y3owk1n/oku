@@ -27,10 +27,16 @@ only while it stays inside the directory it is in. A step that reaches a link
 leading outside fails, so a `run` step cannot use one to make oku read your
 files or write elsewhere. A step also fails when it removes or replaces the
 source directory or `{{prefix}}` itself. To start over, delete the files in the
-directory and keep the directory. When a command ends, oku stops its process group, and
-on Linux with the sandbox everything in its PID namespace. On macOS, and on
-Linux without the sandbox, a process that starts a session of its own outlives
-the command and could still change a link while oku works.
+directory and keep the directory.
+
+A step also fails when it reads or writes a named pipe, a socket or a device that
+a command left, and when it leaves one in `{{prefix}}`. A named pipe that no step
+uses can stay in the source directory.
+
+When a command ends, oku stops its process group, and on Linux with the sandbox
+everything in its PID namespace. On macOS, and on Linux without the sandbox, a
+process that starts a session of its own outlives the command and could still
+change a link while oku works.
 
 Every command above needs your [approval](security.md#approve-build-commands)
 first, once per manifest hash.

@@ -5534,6 +5534,55 @@ shell = "sh"
 	}
 }
 
+func TestB639StepFailsOnANamedPipeThatARunStepLeft(t *testing.T) {
+	const pipe = "is not a regular file"
+
+	for name, tc := range map[string]struct{ run, step, want string }{
+		"install": {"mkfifo tool", `install = { bin = ["tool"] }`, pipe},
+		"copy":    {"mkfifo tool", `copy = { from = "tool", to = "tool" }`, pipe},
+		"patch":   {"mkfifo p.diff", `patch = { file = "p.diff" }`, pipe},
+		"patched": {
+			`mkfifo new.txt
+printf 'diff --git a/new.txt b/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+hi\n' > p.diff`,
+			`patch = { file = "p.diff" }`, pipe,
+		},
+		"extract":   {"mkfifo a.tgz", `extract = { file = "a.tgz", to = "out" }`, pipe},
+		"extracted": {"echo hi > f && tar czf a.tgz f && mkdir out && mkfifo out/f", `extract = { file = "a.tgz", to = "out" }`, pipe},
+		"prefix":    {`mkdir -p "$OKU_PREFIX/bin" && mkfifo "$OKU_PREFIX/bin/tool"`, `install = { bin = ["other"] }`, "bin/tool in {{prefix}}"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMachine(t)
+			ref := m.buildManifest(t, false, "", "[[build.step]]\nrun = '''\n"+tc.run+"\n'''\nshell = \"sh\"\n[[build.step]]\n"+tc.step+"\n")
+
+			// Without the check, oku waits for the named pipe and add never returns.
+			type result struct {
+				out string
+				err error
+			}
+
+			done := make(chan result, 1)
+
+			go func() {
+				out, err := m.run(t, "", "add", ref, "--yes")
+				done <- result{out, err}
+			}()
+
+			select {
+			case r := <-done:
+				if r.err == nil || !strings.Contains(r.err.Error(), tc.want) {
+					t.Fatalf("want an error with %q, got %v:\n%s", tc.want, r.err, r.out)
+				}
+			case <-time.After(time.Minute):
+				t.Fatal("oku still waits for the named pipe after a minute")
+			}
+
+			if entries := m.storeEntries(t); len(entries) > 0 {
+				t.Fatalf("the failed build left the store with %v", entries)
+			}
+		})
+	}
+}
+
 func TestB411APackageThatSetsEnvNeedsApprovalAndShowsItsVariables(t *testing.T) {
 	m := newMachine(t)
 	ref := m.envManifest(t, "gtool", "GIT_CONFIG_COUNT")

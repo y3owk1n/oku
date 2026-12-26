@@ -29,6 +29,10 @@ func applyPatch(src string, step manifest.Patch) error {
 	}
 	defer root.Close()
 
+	if err := openable(root, filepath.FromSlash(step.File)); err != nil {
+		return err
+	}
+
 	data, err := root.ReadFile(filepath.FromSlash(step.File))
 	if err != nil {
 		return err
@@ -61,6 +65,12 @@ func applyFile(root *os.Root, file *gitdiff.File, strip int) error {
 	newPath, err := patchPath(file.NewName, strip)
 	if err != nil {
 		return err
+	}
+
+	for _, name := range []string{oldPath, newPath} {
+		if err := openable(root, name); err != nil {
+			return err
+		}
 	}
 
 	if file.IsDelete {
