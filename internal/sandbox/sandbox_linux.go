@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -66,8 +67,10 @@ func unavailable() string {
 func namespaces() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{
 		// A pid namespace keeps the build from seeing or signalling the user's
-		// processes.
-		Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS | syscall.CLONE_NEWNET | syscall.CLONE_NEWPID,
+		// processes. An ipc namespace hides the shared memory and message queues of
+		// those processes.
+		Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS | syscall.CLONE_NEWNET |
+			syscall.CLONE_NEWPID | syscall.CLONE_NEWIPC,
 		// The build runs as the user, not as root of the namespace, so the exec of
 		// its command drops every capability. Only the init process keeps the one
 		// that mounting needs, and it clears that before it runs the command, so the
@@ -145,8 +148,14 @@ func hostSockets() []string {
 // namespace, hides Home and the shared temporary directories behind empty
 // tmpfs mounts, puts the readable and writable paths back, hides the sockets of
 // the user's session and of the host, makes every mount read-only but the
-// writable paths, and replaces itself with the build command.
+// writable paths, gives the build a /dev and a keyring of its own, and replaces
+// itself with the build command.
 func Init() error {
+	// Capabilities, no_new_privs, Landlock and the session keyring belong to a
+	// thread. Without the lock, Go may run the exec on a thread that still has
+	// its capabilities.
+	runtime.LockOSThread()
+
 	var spec initSpec
 	if err := json.Unmarshal([]byte(os.Getenv(specEnv)), &spec); err != nil {
 		return fmt.Errorf("read the sandbox spec: %w", err)
@@ -209,15 +218,16 @@ func Init() error {
 		return err
 	}
 
-	// Python and others need shared memory, and a build must not leave files in
-	// the one the host uses.
-	if err := syscall.Mount("tmpfs", "/dev/shm", "tmpfs", 0, "mode=1777"); err != nil &&
-		!errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("give the build its own /dev/shm: %w", err)
+	if err := ownDevices(); err != nil {
+		return err
 	}
 
-	if err := ownTerminals(); err != nil {
-		return err
+	// Without this call the build can read the keys of the user's session, such as
+	// a Kerberos ticket. A kernel without keyrings, or a container that forbids the
+	// call, gives the build no keys either.
+	if _, err := unix.KeyctlInt(unix.KEYCTL_JOIN_SESSION_KEYRING, 0, 0, 0, 0); err != nil &&
+		!errors.Is(err, unix.ENOSYS) && !errors.Is(err, unix.EPERM) {
+		return fmt.Errorf("give the build its own keyring: %w", err)
 	}
 
 	if err := restrictSockets(spec.Network); err != nil {
@@ -549,23 +559,62 @@ func mountsUnder(path string) ([]string, error) {
 	return mounts, scanner.Err()
 }
 
-// ownTerminals hides the terminals of the user's session under /dev/pts, which
-// belong to the user, so the build can neither read what the user types nor
-// write to their screen. A new devpts instance still lets the build open
-// terminals of its own. A kernel that refuses one gets an empty tmpfs.
-func ownTerminals() error {
-	err := syscall.Mount("devpts", "/dev/pts", "devpts", 0, "newinstance,ptmxmode=0666,mode=0620")
-	if err == nil {
-		err = syscall.Mount("/dev/pts/ptmx", "/dev/ptmx", "", syscall.MS_BIND, "")
+// devices are the devices a build may open. None of them is hardware.
+var devices = []string{"null", "zero", "full", "random", "urandom", "tty"}
+
+// ownDevices mounts a new /dev that has only the files in devices. The build
+// cannot open the user's camera, microphone, keyboard or disks. The new /dev has
+// its own shared memory and terminals, so the build cannot read what the user
+// types or write to their screen.
+func ownDevices() error {
+	// The descriptors still reach the devices after the tmpfs covers /dev.
+	open := map[string]int{}
+
+	for _, name := range devices {
+		fd, err := unix.Open("/dev/"+name, unix.O_PATH|unix.O_CLOEXEC, 0)
+		if err != nil {
+			continue
+		}
+		defer func() { _ = unix.Close(fd) }()
+
+		open[name] = fd
 	}
 
-	if err == nil || errors.Is(err, fs.ErrNotExist) {
-		return nil
+	if err := syscall.Mount("tmpfs", "/dev", "tmpfs", syscall.MS_NOSUID, "mode=0755"); err != nil {
+		return fmt.Errorf("give the build its own /dev: %w", err)
 	}
 
-	if err := syscall.Mount("tmpfs", "/dev/pts", "tmpfs", 0, "mode=0755"); err != nil {
-		return fmt.Errorf("hide /dev/pts: %w", err)
+	for name, fd := range open {
+		if err := os.WriteFile("/dev/"+name, nil, 0o600); err != nil {
+			return err
+		}
+
+		if err := syscall.Mount("/proc/self/fd/"+strconv.Itoa(fd), "/dev/"+name, "", syscall.MS_BIND, ""); err != nil {
+			return fmt.Errorf("give the build /dev/%s: %w", name, err)
+		}
 	}
 
-	return nil
+	for name, target := range map[string]string{
+		"fd": "/proc/self/fd", "stdin": "/proc/self/fd/0", "stdout": "/proc/self/fd/1",
+		"stderr": "/proc/self/fd/2", "ptmx": "pts/ptmx",
+	} {
+		if err := os.Symlink(target, "/dev/"+name); err != nil {
+			return err
+		}
+	}
+
+	for _, dir := range []string{"/dev/shm", "/dev/pts"} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			return err
+		}
+	}
+
+	if err := syscall.Mount("tmpfs", "/dev/shm", "tmpfs", 0, "mode=1777"); err != nil {
+		return fmt.Errorf("give the build its own /dev/shm: %w", err)
+	}
+
+	// Without devpts the build has no terminals, and few builds open one.
+	_ = syscall.Mount("devpts", "/dev/pts", "devpts", 0, "newinstance,ptmxmode=0666,mode=0620")
+
+	return setReadOnly("/dev", true, false)
 }

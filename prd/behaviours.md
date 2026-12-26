@@ -1318,6 +1318,11 @@ order step in `prd/product.md`.
 - B636 [6] On macOS a `run` step reaches the system services for user and group
   names, notifications and the log, and no other. With `network = true` it also
   reaches the services for TLS certificates, proxy settings and DNS.
+- B637 [6] On Linux a `run` step cannot reach the System V shared memory of the
+  user's processes, and cannot read the keys of the user's session keyring.
+- B638 [6] On Linux the `/dev` of a `run` step has the devices `null`, `zero`,
+  `full`, `random`, `urandom` and `tty`, and no other. Its shared memory and
+  terminals are its own.
 - B589 [6] On Linux and macOS a `run` step can move a file or directory, and
   hard link a file, from one directory of its build into another.
 - B51 [6] A `fetch` step without sha256 or sha256_url fails lint. With one, it
