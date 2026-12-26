@@ -1313,6 +1313,11 @@ order step in `prd/product.md`.
 - B494 [6] On Linux and macOS a `run` step cannot signal a process of the
   user's. On Linux it cannot see one either.
 - B495 [6] On macOS a `run` step cannot read or change the user's clipboard.
+- B635 [6] On macOS a `run` step cannot read the arguments or the environment of
+  a process of the user's, and cannot attach a debugger to one.
+- B636 [6] On macOS a `run` step reaches the system services for user and group
+  names, notifications and the log, and no other. With `network = true` it also
+  reaches the services for TLS certificates, proxy settings and DNS.
 - B589 [6] On Linux and macOS a `run` step can move a file or directory, and
   hard link a file, from one directory of its build into another.
 - B51 [6] A `fetch` step without sha256 or sha256_url fails lint. With one, it
