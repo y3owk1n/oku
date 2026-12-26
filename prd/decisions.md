@@ -2200,3 +2200,15 @@ reads and ignores, such as an empty string for a key with a few fixed values.
 
 Editors read them from the newest release, not from `main`, where the schema
 may name a key that no release knows.
+
+## D134. The macOS sandbox names the services a build may reach
+
+The profile denied system services by name: LaunchServices, the pasteboard,
+`cfprefsd` and `securityd`. A build could still search the user's home with
+Spotlight, and reach the service that downloads for other programs from a step
+without the network. The profile now allows four services, and four more for a
+step with the network. It denies every other one. Why: macOS has hundreds of
+services and each release adds some, so a list of the harmful ones is never
+complete. C with a code signature, Swift, a Python extension, and packages from
+npm, PyPI, Go and Cargo all built with this list. Builds that need full Xcode
+were not tried.
