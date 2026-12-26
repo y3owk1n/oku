@@ -2222,3 +2222,16 @@ also refuses `io_uring`, which can open a socket that the filter does not see,
 and `socketcall`, whose arguments a filter cannot read. Why: the kernel has over 40
 kinds of socket, and a list of the harmful ones is never complete. The cost is
 that a 32-bit program that uses `socketcall` has no sockets in a build.
+
+## D136. On macOS oku ends leftover processes from inside the sandbox
+
+A process that started a session of its own ran on after its build step. When it
+still had a file of the package open, it could change that file after oku had
+hashed and installed the package.
+
+oku now runs each step through `oku sandbox-init` inside the sandbox. When the
+step ends, `sandbox-init` sends SIGKILL to every process of the machine, and the
+sandbox refuses the signal for each process outside it. Before the step starts,
+`sandbox-init` checks that the sandbox refuses it a signal to oku. Why: macOS has
+no pid namespace and no list of the processes in a sandbox. A build can kill
+`sandbox-init`, and the step then fails. The cost is about 12 ms for each step.
