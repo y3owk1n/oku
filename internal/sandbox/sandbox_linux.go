@@ -166,6 +166,11 @@ func Init() error {
 		return fmt.Errorf("read the sandbox spec: %w", err)
 	}
 
+	// When memory runs out, the kernel kills the process with the highest score
+	// first, and 1000 is the most a process can add to its score. A container may
+	// forbid the write, and the build then keeps the score it has.
+	_ = os.WriteFile("/proc/self/oom_score_adj", []byte("1000"), 0o644)
+
 	// Mounts made here must not reach the host.
 	if err := syscall.Mount("", "/", "", syscall.MS_REC|syscall.MS_PRIVATE, ""); err != nil {
 		return fmt.Errorf("make mounts private: %w", err)
@@ -257,6 +262,12 @@ func Init() error {
 
 	if err := os.Chdir(spec.Dir); err != nil {
 		return err
+	}
+
+	if limit := maxProcesses(); limit > 0 {
+		if err := unix.Setrlimit(unix.RLIMIT_NPROC, &unix.Rlimit{Cur: limit, Max: limit}); err != nil {
+			return fmt.Errorf("limit the processes of the build: %w", err)
+		}
 	}
 
 	if err := filterSockets(); err != nil {

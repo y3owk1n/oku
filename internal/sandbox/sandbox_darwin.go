@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -29,7 +30,12 @@ func command(ctx context.Context, spec Spec) (*exec.Cmd, string) {
 		return nil, why
 	}
 
-	args := append([]string{"-p", profile(spec)}, spec.Argv...)
+	args := []string{"-p", profile(spec)}
+	if limit := maxProcesses(); limit > 0 {
+		args = append(args, "/bin/sh", "-c", `ulimit -u "$0" && exec "$@"`, strconv.FormatUint(limit, 10))
+	}
+
+	args = append(args, spec.Argv...)
 
 	return exec.CommandContext(ctx, sandboxExec, args...), ""
 }

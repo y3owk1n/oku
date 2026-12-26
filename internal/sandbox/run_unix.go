@@ -4,10 +4,13 @@ package sandbox
 
 import (
 	"errors"
+	"math"
 	"os"
 	"os/exec"
 	"os/signal"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 // detach starts cmd in a session of its own. A session has no controlling
@@ -23,6 +26,18 @@ func detach(cmd *exec.Cmd) {
 	cmd.Cancel = func() error {
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
+}
+
+// maxProcesses is the process limit of a build, three quarters of the user's.
+// The user can then still start a program to stop a build that forks without
+// end. It is 0 when the user has no limit.
+func maxProcesses() uint64 {
+	var limit unix.Rlimit
+	if err := unix.Getrlimit(unix.RLIMIT_NPROC, &limit); err != nil || limit.Cur > math.MaxInt64/2 {
+		return 0
+	}
+
+	return uint64(limit.Cur) / 4 * 3
 }
 
 // Run runs cmd from Command and waits for it. The terminal's interrupt no
