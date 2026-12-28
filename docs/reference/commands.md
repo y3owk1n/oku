@@ -664,12 +664,15 @@ placed, changed or removed:
 wrote ~/.config/nvim
 changed ~/.ssh/config
 set com.apple.dock tilesize
+set com.apple.dock orientation again, because it changed outside oku
 restored com.apple.dock autohide
 removed the app ~/Applications/Foo.app
 profile now holds 12 packages, 8 files, 20 settings, generation 7, 12s
 ```
 
-- `already in sync` when nothing changed.
+- `already in sync` when nothing changed, and `back in sync` when oku only
+  wrote [settings that changed outside oku](../guides/os-settings.md#keep-a-setting-at-the-value-of-your-list)
+  again.
 - One line per package that changed: a fresh install, `ripgrep 14.1.1 ->
   15.2.0` for a new version, or a note for a rebuild, a manifest or checksum
   change, a pin for another platform, or a package that left the list.
@@ -698,6 +701,8 @@ dry run: nothing was changed
 
 - It fails with the error the real command would give.
 - It writes no generation, no `oku.lock`, no file, no service and no setting.
+- A setting that changed outside oku reads
+  `would change the setting com.apple.dock tilesize`.
 - Downloads and builds stay in the store and the cache, where the real command
   finds them. `oku gc` deletes the unused ones.
 - A [source](security.md#trusted-sources) you trust at its question stays
@@ -1016,7 +1021,8 @@ generation 1 is active, 1 package: - fd
 - It points `current` at that generation, and replaces `oku.lock` with the
   copy saved in it, so a later `oku sync` keeps those versions.
 - It puts files, settings, apps, fonts and services back as that generation
-  had them, and names each one it changed.
+  had them, and names each one it changed. A setting that changed outside oku
+  gets the value of that generation too.
 - It does not change `oku.toml`. A package the list names and the generation
   lacks gets the notice above. A package the generation holds and the list no
   longer names gets the other notice, unless the list includes other lists:

@@ -651,7 +651,8 @@ The type comes from the TOML value:
 
 Before oku first writes a key it records the value the key had, or that it had
 none. When a key leaves the list, oku writes that value back with its type,
-or deletes the key again. `oku rollback` and `oku self uninstall` do the same. What
+or deletes the key again. `oku rollback` and `oku self uninstall` do the same.
+When a key changed outside oku, `oku sync` and `oku update` write it again. What
 happens after a write, such as the Dock restart, is in
 [OS settings](../guides/os-settings.md).
 

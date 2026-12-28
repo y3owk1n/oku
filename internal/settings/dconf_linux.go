@@ -25,9 +25,15 @@ func dconfPath() string {
 }
 
 func dconf(args ...string) (string, error) {
-	out, err := exec.Command(dconfPath(), args...).CombinedOutput()
+	var stderr bytes.Buffer
+
+	// dconf may print a warning, which is not part of a value.
+	cmd := exec.Command(dconfPath(), args...)
+	cmd.Stderr = &stderr
+
+	out, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("dconf %s: %w: %s", args[0], err, bytes.TrimSpace(out))
+		return "", fmt.Errorf("dconf %s: %w: %s", args[0], err, bytes.TrimSpace(stderr.Bytes()))
 	}
 
 	return strings.TrimSpace(string(out)), nil
@@ -44,11 +50,15 @@ func (Dconf) Unavailable() string {
 
 func (Dconf) Encode(value any) (string, error) { return EncodeDconf(value) }
 
-func (Dconf) Read(dir, key string) (string, bool, error) {
-	// dconf prints nothing for a key that is not set.
-	value, err := dconf("read", DconfPath(dir, key))
+func (Dconf) Same(want, have string) bool { return SameDconf(want, have) }
 
-	return value, value != "", err
+func (Dconf) Read(dir string, keys ...string) (map[string]string, error) {
+	dump, err := dconf("dump", DconfPath(dir, ""))
+	if err != nil {
+		return nil, err
+	}
+
+	return FindDconf(dump, keys), nil
 }
 
 func (Dconf) Write(dir, key, fragment string) error {

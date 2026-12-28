@@ -213,6 +213,8 @@ func reconcile(
 		)))
 	case staged != 0:
 		fmt.Fprintf(out, "profile now holds %s, generation %d, %s\n", held, staged, took)
+	case len(unfit) == 0 && changes:
+		fmt.Fprintln(out, r.style.Done("back in sync"))
 	case len(unfit) == 0:
 		fmt.Fprintln(out, r.style.Done("already in sync"))
 	}
@@ -588,7 +590,8 @@ func (r *syncRun) collect(jobs []*job) ([]profile.Package, []*job, []error, erro
 
 // apply makes the machine match the staged generation, or the active one when
 // nothing was staged. Its commit writes the narrowed whens to oku.toml and
-// r.next to oku.lock. It reports whether a dry run found anything to change.
+// r.next to oku.lock. It reports whether a dry run found anything to change, or
+// whether a real run wrote a setting again.
 func (r *syncRun) apply(staged int, lockData []byte, narrowed []*job, adopted *adoption) (bool, error) {
 	e := r.e
 	system, _ := r.cmd.Flags().GetBool(systemFlag)
@@ -597,6 +600,7 @@ func (r *syncRun) apply(staged int, lockData []byte, narrowed []*job, adopted *a
 
 	c := change{
 		to: staged, staged: true, system: system, yes: r.flags.yes, dryRun: r.dryRun, changes: &changes, lock: lockData,
+		repair: true,
 		commit: func() error {
 			for _, j := range narrowed {
 				entry := r.all.own.Packages[j.name]

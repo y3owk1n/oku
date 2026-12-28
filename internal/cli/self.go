@@ -161,7 +161,7 @@ func runUninstall(
 
 	err = ledger.Sync(stay, handlers)
 
-	tellSettings(opts, before, ledger.Items)
+	tellSettings(opts, before, ledger.Items, nil)
 
 	if err != nil {
 		return err

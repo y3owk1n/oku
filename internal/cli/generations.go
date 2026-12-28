@@ -327,6 +327,7 @@ func runRollback(cmd *cobra.Command, opts Options, args []string) error {
 
 	c := changeOf(cmd, target.Number)
 	c.lock = snapshot
+	c.repair = true
 	c.commit = func() error {
 		if snapshot == nil {
 			return nil

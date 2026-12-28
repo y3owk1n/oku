@@ -54,6 +54,9 @@ type pending struct {
 	// Done reports that the change finished and only pendingFile was left, so
 	// there is nothing to undo.
 	Done bool `toml:"done,omitempty"`
+	// Drifted holds the settings that had changed outside oku when the change
+	// started, which a revert puts back to the value they had then.
+	Drifted []expose.Item `toml:"drifted,omitempty"`
 }
 
 // change is one switch of generation.
@@ -74,8 +77,11 @@ type change struct {
 	lock []byte
 	// dryRun stops after the plan and prints what the apply would do.
 	dryRun bool
-	// changes, when set, records whether the dry run found anything to change.
+	// changes, when set, records whether the dry run found anything to change, or
+	// whether a real run wrote a setting again.
 	changes *bool
+	// repair writes the settings again that changed outside oku.
+	repair bool
 }
 
 func (e env) readSavedLists() (savedLists, error) {
@@ -145,6 +151,10 @@ func (e env) apply(cmd *cobra.Command, opts Options, c change) error {
 			return errors.Join(fmt.Errorf("the change finished, but oku could not delete %s: %w", path, err), e.writePending(p))
 		}
 
+		if c.changes != nil {
+			*c.changes = len(plan.repairs()) > 0
+		}
+
 		return nil
 	}
 
@@ -195,9 +205,21 @@ func (e env) plan(cmd *cobra.Command, opts Options, c change) (pending, exposePl
 		return pending{}, exposePlan{}, err
 	}
 
+	if c.repair && e.Project == "" {
+		ledger, err := expose.ReadLedger(e.data)
+		if err != nil {
+			return pending{}, exposePlan{}, err
+		}
+
+		store, _ := settingsStore(opts)
+		if plan.drifted, err = driftedSettings(store, ledger.Items); err != nil {
+			return pending{}, exposePlan{}, err
+		}
+	}
+
 	p := pending{
 		Project: e.Project, From: prof.Current(), To: c.to,
-		Staged: c.staged, Elevated: plan.elevated,
+		Staged: c.staged, Elevated: plan.elevated, Drifted: plan.drifted,
 	}
 
 	if p.Started, err = e.readSavedLists(); err != nil {
@@ -332,6 +354,10 @@ func (e env) describe(cmd *cobra.Command, c change, plan exposePlan) error {
 			}
 
 			all = append(all, w)
+		}
+
+		for _, item := range plan.repairs() {
+			all = append(all, wouldChange{Would: "change", Kind: item.Kind, Target: item.Target})
 		}
 	}
 
@@ -569,7 +595,13 @@ func (e env) revert(ctx context.Context, opts Options, p pending) ([]string, err
 
 		err = ledger.Sync(wanted, handlers)
 
-		tellSettings(opts, before, ledger.Items)
+		var undone []expose.Item
+		if err == nil {
+			store, _ := settingsStore(opts)
+			undone, err = undoRepairs(store, p.Drifted)
+		}
+
+		tellSettings(opts, before, ledger.Items, undone)
 
 		if err != nil {
 			return kept, fmt.Errorf(

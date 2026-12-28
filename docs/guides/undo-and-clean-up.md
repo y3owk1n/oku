@@ -60,7 +60,7 @@ A rollback covers everything the generation holds:
   the rolled-back versions.
 - A `text` or `render` file gets the bytes it had then.
 - A setting gets the value it had then, or the value it had before oku first
-  wrote it.
+  wrote it. This also covers a setting that changed outside oku.
 - Apps, fonts and services that the generation does not hold go away.
 
 A rollback does not change `oku.toml`. When your list and the generation
