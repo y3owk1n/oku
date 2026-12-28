@@ -2129,11 +2129,21 @@ order step in `prd/product.md`.
   since it names a plist file and not a domain.
 - B149 [15] After `sync` a key under `[defaults.<domain>]` has the value and
   the type from the list: boolean, integer, float, string, array or table.
+  When something other than oku changed or deleted the value, `sync` and
+  `update` write it again and name the key. They make no new generation for it.
+  A value that the OS prints in another form, such as `0.10000000000000001` for
+  `0.1`, has not changed.
+- B651 [15] When something other than oku changed or deleted a setting,
+  `sync --dry-run` and `update --dry-run` list it as a change and do not write
+  it. With `--exit-code` they exit with 2.
 - B168 [15] A key under `[defaults-currenthost.<domain>]` is set for this Mac
   only, the way `defaults -currentHost` does, and leaves the domain of the user
-  alone. B150 holds for it.
+  alone. B149, B150 and B651 hold for it.
 - B150 [15] A key that leaves the list gets back the value it had before oku
   first wrote it, or is deleted when it had none. `rollback` does the same.
+  When a setting of the generation changed outside oku, `rollback` writes it
+  again. After oku wrote a setting again, it still gets back the value from
+  before the first write.
 - B151 [15] oku skips the settings tables of another OS without an error.
 - B588 [15] oku fills the locations and the names of `[vars]` into every
   string of a setting's value, also inside an array or a table, as it does
@@ -2141,8 +2151,8 @@ order step in `prd/product.md`.
   not set are errors that name the setting, and `sync` changes nothing. oku
   skips a table of another OS before it fills anything in it.
 - B152 [15] A `[registry]` key outside `HKCU` is an error.
-- B153 [15] `[registry]` on Windows and `[dconf]` on Linux behave as B149 and
-  B150 describe.
+- B153 [15] `[registry]` on Windows and `[dconf]` on Linux behave as B149,
+  B150 and B651 describe.
 
 ## Secrets
 

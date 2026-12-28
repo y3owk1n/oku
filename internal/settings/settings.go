@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,9 +33,12 @@ type Store interface {
 	// Encode turns a value of the list into a fragment, or says why this store
 	// cannot hold it.
 	Encode(value any) (string, error)
-	// Read returns the value of key in domain as a fragment, and whether the key
-	// is set.
-	Read(domain, key string) (string, bool, error)
+	// Read returns the fragment of each of keys that is set in domain. It asks
+	// the OS once, however many keys there are.
+	Read(domain string, keys ...string) (map[string]string, error)
+	// Same reports whether have, which Read returned, is the value that writing
+	// want gives. The OS prints a value in another form than Encode does.
+	Same(want, have string) bool
 	Write(domain, key, fragment string) error
 	Delete(domain, key string) error
 	// Applied tells the OS that settings in these domains changed. It runs once
@@ -102,61 +106,160 @@ func escape(s string) string {
 	return out.String()
 }
 
-// Find returns the fragment of key in an exported property list, whose top
-// level is a dict, and whether the key is there.
-func Find(exported []byte, key string) (string, bool, error) {
+// Find returns the fragment of each of keys that an exported property list
+// holds. The top level of the list is a dict.
+func Find(exported []byte, keys []string) (map[string]string, error) {
 	d := xml.NewDecoder(bytes.NewReader(exported))
-	depth := 0
-	found := false
+	found := map[string]string{}
+	name, named := "", false
 
-	for {
+	for depth := 0; ; {
 		start := d.InputOffset()
 
 		token, err := d.Token()
 		if errors.Is(err, io.EOF) {
-			return "", false, nil
+			return found, nil
 		}
 
 		if err != nil {
-			return "", false, fmt.Errorf("read the exported settings: %w", err)
+			return nil, fmt.Errorf("read the exported settings: %w", err)
 		}
 
 		switch t := token.(type) {
 		case xml.EndElement:
 			depth--
 		case xml.StartElement:
-			depth++
-
-			// The keys and values of the top dict are at depth 3, under plist and dict.
-			if depth != 3 {
-				continue
-			}
-
-			if found {
-				if err := d.Skip(); err != nil {
-					return "", false, fmt.Errorf("read the exported settings: %w", err)
-				}
-
-				return strings.TrimSpace(string(exported[start:d.InputOffset()])), true, nil
-			}
-
-			if t.Name.Local != "key" {
-				if err := d.Skip(); err != nil {
-					return "", false, fmt.Errorf("read the exported settings: %w", err)
-				}
-
-				depth--
+			// The keys and values of the top dict are under plist and dict.
+			if depth < 2 {
+				depth++
 
 				continue
 			}
 
-			var name string
-			if err := d.DecodeElement(&name, &t); err != nil {
-				return "", false, fmt.Errorf("read the exported settings: %w", err)
+			if !named {
+				name = ""
+				err = d.DecodeElement(&name, &t)
+			} else if err = d.Skip(); err == nil && slices.Contains(keys, name) {
+				found[name] = string(exported[start:d.InputOffset()])
 			}
 
-			depth--
-			found = name == key
+			if err != nil {
+				return nil, fmt.Errorf("read the exported settings: %w", err)
+			}
+
+			named = !named
 		}
 	}
+}
+
+// SamePlist reports whether two fragments of a property list hold the same
+// value. macOS prints a value in another form than EncodePlist, such as
+// 0.10000000000000001 for 0.1.
+func SamePlist(want, have string) bool {
+	a, errWant := decodePlist(xml.NewDecoder(strings.NewReader(want)))
+	b, errHave := decodePlist(xml.NewDecoder(strings.NewReader(have)))
+
+	return errWant == nil && errHave == nil && same(a, b)
+}
+
+// plistOther is a plist value of a type that the list cannot write, such as a
+// date.
+type plistOther struct{ tag, text string }
+
+// decodePlist reads the next element of d, and returns io.EOF at the end of the
+// element that holds it.
+func decodePlist(d *xml.Decoder) (any, error) {
+	for {
+		token, err := d.Token()
+		if err != nil {
+			return nil, err
+		}
+
+		switch t := token.(type) {
+		case xml.EndElement:
+			return nil, io.EOF
+		case xml.StartElement:
+			return plistValue(d, t)
+		}
+	}
+}
+
+func plistValue(d *xml.Decoder, start xml.StartElement) (any, error) {
+	switch start.Name.Local {
+	case "true", "false":
+		return start.Name.Local == "true", d.Skip()
+	case "array", "dict":
+		var elements []any
+
+		for {
+			element, err := decodePlist(d)
+			if errors.Is(err, io.EOF) {
+				break
+			}
+
+			if err != nil {
+				return nil, err
+			}
+
+			elements = append(elements, element)
+		}
+
+		if start.Name.Local == "array" {
+			return elements, nil
+		}
+
+		dict := map[string]any{}
+
+		for pair := range slices.Chunk(elements, 2) {
+			key, ok := pair[0].(plistOther)
+			if !ok || key.tag != "key" || len(pair) != 2 {
+				return nil, errors.New("a dict has a value without a key")
+			}
+
+			dict[key.text] = pair[1]
+		}
+
+		return dict, nil
+	}
+
+	var text string
+	if err := d.DecodeElement(&text, &start); err != nil {
+		return nil, err
+	}
+
+	switch start.Name.Local {
+	case "integer":
+		if n, err := strconv.ParseInt(text, 10, 64); err == nil {
+			return n, nil
+		}
+	case "real":
+		return strconv.ParseFloat(text, 64)
+	case "string":
+		// macOS prints a carriage return as it is, and XML reads that as a newline.
+		return strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text), nil
+	}
+
+	return plistOther{start.Name.Local, text}, nil
+}
+
+// same reports whether two decoded values have the same type and value.
+func same(want, have any) bool {
+	switch w := want.(type) {
+	case float64:
+		h, ok := have.(float64)
+
+		// Many apps store a float in 32 bits, so 0.1 comes back as
+		// 0.10000000149011612.
+		return ok && (w == h || float64(float32(w)) == h || math.IsNaN(w) && math.IsNaN(h))
+	case []any:
+		h, ok := have.([]any)
+
+		return ok && slices.EqualFunc(w, h, same)
+	case map[string]any:
+		h, ok := have.(map[string]any)
+
+		return ok && maps.EqualFunc(w, h, same)
+	}
+
+	return want == have
 }

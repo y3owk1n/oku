@@ -61,6 +61,30 @@ show without a logout.
 - An open System Settings window can write its own values over a change. Close
   it before you sync.
 
+### Keep a setting at the value of your list
+
+An app or System Settings may change a key that your list sets. The next
+`oku sync` or `oku update` writes the value of the list again and names the key:
+
+```
+$ oku sync
+set com.apple.dock tilesize again, because it changed outside oku
+back in sync
+```
+
+- `oku sync --dry-run` shows such a key as
+  `would change the setting com.apple.dock tilesize` and writes nothing. With
+  `--exit-code` it exits with `2`.
+- oku also writes a key again that something deleted.
+- To keep the new value, put it in `oku.toml` before you sync.
+- oku compares the type too. When an app stores `true` for a key that your list
+  sets to `1`, every sync writes it again. Use the type that the app stores.
+- `oku rollback` does the same for the settings of the generation it goes to.
+  `oku add` and `oku remove` do not change settings.
+
+`[defaults-currenthost]`, `[registry]` and `[dconf]` work the same way. When you
+edit a [file](dotfiles.md) in place, oku stops and names the file instead.
+
 ### Set a dictionary
 
 A table inside a domain is a dictionary. oku owns the whole dictionary and

@@ -52,6 +52,9 @@ scheme = "prefer-dark"
 count = 9
 enabled = true
 scale = 1.5
+ratio = 0.1
+wide = [1, 5000000000]
+text = "a \"q\" \\\\ é\tb"
 names = ["one", "it's"]
 
 [defaults."com.apple.dock"]
@@ -67,6 +70,27 @@ check 'B153: an integer arrives' "$(dconf read /org/oku/live/count)" '9'
 check 'B153: a boolean arrives' "$(dconf read /org/oku/live/enabled)" 'true'
 check 'B153: a float arrives' "$(dconf read /org/oku/live/scale)" '1.5'
 check 'an array arrives, with a quote escaped' "$(dconf read /org/oku/live/names)" "['one', \"it's\"]"
+
+# Something other than oku changes a value, a type and an array, and resets a key.
+dconf write /org/oku/live/scheme "'default'"
+dconf write /org/oku/live/count "int64 9"
+dconf write /org/oku/live/names "['one']"
+dconf reset /org/oku/live/enabled
+
+code=0
+"$oku" sync --dry-run --exit-code || code=$?
+check 'B651: a dry run finds the settings that changed' "$code" '2'
+check 'B651: and writes none of them' "$(dconf read /org/oku/live/scheme)" "'default'"
+
+"$oku" sync
+check 'B149: a changed string is written again' "$(dconf read /org/oku/live/scheme)" "'prefer-dark'"
+check 'B149: a changed type is written again' "$(dconf read /org/oku/live/count)" '9'
+check 'B149: a changed array is written again' "$(dconf read /org/oku/live/names)" "['one', \"it's\"]"
+check 'B149: a key that was reset is written again' "$(dconf read /org/oku/live/enabled)" 'true'
+
+code=0
+"$oku" sync --dry-run --exit-code || code=$?
+check 'B149: the next sync finds no change' "$code" '0'
 
 sed -i 's/count = 9/count = 11/' "$list"
 "$oku" sync

@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"bytes"
 	"fmt"
 	"os/exec"
 	"slices"
@@ -21,14 +22,20 @@ func run(verb, domain string, rest ...string) ([]byte, error) {
 		args = []string{"-currentHost", verb, plain}
 	}
 
-	out, err := exec.Command("/usr/bin/defaults", append(args, rest...)...).CombinedOutput()
+	var stderr bytes.Buffer
+
+	// defaults may print a warning, which is not part of a value.
+	cmd := exec.Command("/usr/bin/defaults", append(args, rest...)...)
+	cmd.Stderr = &stderr
+
+	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf(
 			"defaults %s %s: %w: %s",
 			verb,
 			domain,
 			err,
-			strings.TrimSpace(string(out)),
+			strings.TrimSpace(stderr.String()),
 		)
 	}
 
@@ -39,14 +46,16 @@ func (Defaults) Unavailable() string { return "" }
 
 func (Defaults) Encode(value any) (string, error) { return EncodePlist(value) }
 
-func (Defaults) Read(domain, key string) (string, bool, error) {
+func (Defaults) Same(want, have string) bool { return SamePlist(want, have) }
+
+func (Defaults) Read(domain string, keys ...string) (map[string]string, error) {
 	// A domain that does not exist exports as an empty dict.
 	exported, err := run("export", domain, "-")
 	if err != nil {
-		return "", false, err
+		return nil, err
 	}
 
-	return Find(exported, key)
+	return Find(exported, keys)
 }
 
 func (Defaults) Write(domain, key, fragment string) error {
@@ -57,7 +66,7 @@ func (Defaults) Write(domain, key, fragment string) error {
 
 func (d Defaults) Delete(domain, key string) error {
 	// "defaults delete" fails for a key that is not set.
-	if _, set, err := d.Read(domain, key); err != nil || !set {
+	if have, err := d.Read(domain, key); err != nil || len(have) == 0 {
 		return err
 	}
 

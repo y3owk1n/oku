@@ -251,7 +251,9 @@ A generation records each package with its `service` and `system` flags, each
 file and each wanted setting. oku computes the wanted items from a generation
 and makes the ledger match, so rollback and remove reverse an exposure exactly
 (D41), and a failed change is reverted the same way (D59). The ledger keeps
-the value a setting had before oku first wrote it (D62).
+the value a setting had before oku first wrote it (D62). `sync`, `update` and
+`rollback` also read the value each setting has now. When it changed outside
+oku, they write it again (D137).
 
 ## Packages
 

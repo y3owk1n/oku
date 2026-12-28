@@ -2,12 +2,14 @@ package settings
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 // Registry is the registry of the current user, through reg.exe.
@@ -26,17 +28,47 @@ func (Registry) Unavailable() string { return "" }
 
 func (Registry) Encode(value any) (string, error) { return EncodeRegistry(value) }
 
-func (Registry) Read(key, name string) (string, bool, error) {
-	// reg.exe reports a missing value only in the language of the Windows install,
-	// so oku cannot tell it from another failure by its text.
-	out, err := reg("query", key, "/v", name)
-	if err != nil {
-		return "", false, nil
+// Same compares the texts, because RegistryFragment gives the form that
+// EncodeRegistry does.
+func (Registry) Same(want, have string) bool { return want == have }
+
+// Read asks Windows itself, since reg.exe prints text in the code page of the
+// console and loses the characters that are not in it.
+func (Registry) Read(key string, names ...string) (map[string]string, error) {
+	found := map[string]string{}
+	_, path, _ := strings.Cut(key, `\`)
+
+	k, err := registry.OpenKey(registry.CURRENT_USER, path, registry.QUERY_VALUE)
+	if errors.Is(err, registry.ErrNotExist) {
+		return found, nil
 	}
 
-	fragment, found := FindRegistry(out, name)
+	if err != nil {
+		return nil, fmt.Errorf("open the registry key %s: %w", key, err)
+	}
+	defer func() { _ = k.Close() }()
 
-	return fragment, found, nil
+	for _, name := range names {
+		size, _, err := k.GetValue(name, nil)
+		if errors.Is(err, registry.ErrNotExist) {
+			continue
+		}
+
+		data := make([]byte, size)
+
+		var kind uint32
+		if err == nil {
+			size, kind, err = k.GetValue(name, data)
+		}
+
+		if err != nil {
+			return nil, fmt.Errorf("read the registry value %s %s: %w", key, name, err)
+		}
+
+		found[name] = RegistryFragment(kind, data[:size])
+	}
+
+	return found, nil
 }
 
 func (Registry) Write(key, name, fragment string) error {
@@ -48,8 +80,8 @@ func (Registry) Write(key, name, fragment string) error {
 }
 
 func (r Registry) Delete(key, name string) error {
-	if _, set, _ := r.Read(key, name); !set {
-		return nil
+	if have, err := r.Read(key, name); err != nil || len(have) == 0 {
+		return err
 	}
 
 	_, err := reg("delete", key, "/v", name, "/f")

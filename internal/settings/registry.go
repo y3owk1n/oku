@@ -1,10 +1,13 @@
 package settings
 
 import (
+	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 )
 
 // EncodeRegistry turns a value of the list into a registry fragment, which is
@@ -53,24 +56,38 @@ func EncodeRegistry(value any) (string, error) {
 	}
 }
 
-// FindRegistry returns the fragment of the value called name in the output of
-// "reg query <key> /v <name>", and whether it is there. reg.exe prints the name,
-// the type and the data of a value in one line, four spaces apart.
-func FindRegistry(output, name string) (string, bool) {
-	for line := range strings.SplitSeq(output, "\n") {
-		fields := strings.SplitN(strings.TrimRight(line, "\r"), "    ", 4)
-		if len(fields) < 3 || fields[0] != "" || fields[1] != name ||
-			!strings.HasPrefix(fields[2], "REG_") {
-			continue
-		}
+// registryTypes are the names that reg.exe gives the types of a registry value,
+// by number.
+var registryTypes = []string{
+	"REG_NONE", "REG_SZ", "REG_EXPAND_SZ", "REG_BINARY", "REG_DWORD", "REG_DWORD_BIG_ENDIAN",
+	"REG_LINK", "REG_MULTI_SZ", "REG_RESOURCE_LIST", "REG_FULL_RESOURCE_DESCRIPTOR",
+	"REG_RESOURCE_REQUIREMENTS_LIST", "REG_QWORD",
+}
 
-		data := ""
-		if len(fields) == 4 {
-			data = fields[3]
-		}
-
-		return fields[2] + ":" + data, true
+// RegistryFragment returns the fragment of a registry value from its type and
+// its bytes, in the form that EncodeRegistry gives. Other bytes than text and
+// numbers are in hex, as "reg add" takes them.
+func RegistryFragment(kind uint32, data []byte) string {
+	name := "REG_NONE"
+	if int(kind) < len(registryTypes) {
+		name = registryTypes[kind]
 	}
 
-	return "", false
+	switch {
+	case name == "REG_SZ", name == "REG_EXPAND_SZ", name == "REG_MULTI_SZ":
+		units := make([]uint16, len(data)/2)
+		for i := range units {
+			units[i] = binary.LittleEndian.Uint16(data[2*i:])
+		}
+
+		text := strings.TrimRight(string(utf16.Decode(units)), "\x00")
+
+		return name + ":" + strings.ReplaceAll(text, "\x00", `\0`)
+	case name == "REG_DWORD" && len(data) == 4:
+		return name + ":" + strconv.FormatUint(uint64(binary.LittleEndian.Uint32(data)), 10)
+	case name == "REG_QWORD" && len(data) == 8:
+		return name + ":" + strconv.FormatUint(binary.LittleEndian.Uint64(data), 10)
+	}
+
+	return name + ":" + hex.EncodeToString(data)
 }

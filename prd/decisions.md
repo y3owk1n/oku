@@ -2235,3 +2235,21 @@ sandbox refuses the signal for each process outside it. Before the step starts,
 `sandbox-init` checks that the sandbox refuses it a signal to oku. Why: macOS has
 no pid namespace and no list of the processes in a sandbox. A build can kill
 `sandbox-init`, and the step then fails. The cost is about 12 ms for each step.
+
+## D137. oku writes a setting again after something else changed it
+
+`sync`, `update` and `rollback` read each setting that oku wrote, and compare
+its value and type with the ledger. oku reads each domain once. When a setting
+differs or is gone, oku writes the value of the list again and names the key. A
+file that the user edited stops the change instead (B533). Why: apps and System
+Settings rewrite settings without an edit by the user, so a stop would block
+many syncs. The list still holds the value to write. An edited file may be the
+only copy of the edit.
+
+The active generation already holds the value, so oku makes no new one. The
+ledger keeps the value from before the first write (D62). It does not record the
+value that oku replaces here. `pending.toml` holds that one, and a revert (D59)
+puts it back after the ledger sync.
+
+`add` and `remove` leave settings alone, as they do not read the tables of the
+list.

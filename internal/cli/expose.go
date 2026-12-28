@@ -129,6 +129,17 @@ type exposePlan struct {
 	// rewritten are the targets whose content the change gives other bytes. Such
 	// a file changes through "current" and not through the ledger.
 	rewritten []string
+	// drifted are the settings of the ledger that changed outside oku, with the
+	// value each one has now as its Prior.
+	drifted []expose.Item
+}
+
+// repairs are the settings of drifted that the change writes again. One that
+// leaves the list or gets another value changes through the ledger.
+func (p exposePlan) repairs() []expose.Item {
+	return slices.DeleteFunc(slices.Clone(p.drifted), func(item expose.Item) bool {
+		return !expose.Holds(p.wanted, item)
+	})
 }
 
 // planExposed decides which apps, fonts and services the global profile exposes
@@ -232,7 +243,19 @@ func (e env) placeExposed(cmd *cobra.Command, opts Options, plan exposePlan) err
 		return err
 	}
 
-	tellSettings(opts, before, ledger.Items)
+	store, _ := settingsStore(opts)
+	repairs := plan.repairs()
+
+	if err := repairSettings(store, repairs); err != nil {
+		return err
+	}
+
+	tellSettings(opts, before, ledger.Items, repairs)
+
+	for _, item := range repairs {
+		finished(notice, "set %s again, because it changed outside oku", item.Target)
+	}
+
 	tellExposed(notice, before, ledger.Items, plan.rewritten, e.waiting(cmd.Context(), opts, plan, before))
 
 	return nil

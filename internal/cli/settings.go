@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"runtime"
 	"slices"
 
@@ -133,9 +134,8 @@ func settingHandler(store settings.Store) expose.Handler {
 
 	return expose.Handler{
 		Before: func(item expose.Item) (expose.Item, error) {
-			var err error
-
-			item.Prior, item.HadPrior, err = store.Read(item.Domain, item.Key)
+			have, err := store.Read(item.Domain, item.Key)
+			item.Prior, item.HadPrior = have[item.Key]
 
 			return item, err
 		},
@@ -152,10 +152,103 @@ func settingHandler(store settings.Store) expose.Handler {
 	}
 }
 
+// liveSettings returns the settings in items, with the value that each one has
+// now as its Prior. It reads a domain once.
+func liveSettings(store settings.Store, items []expose.Item) ([]expose.Item, error) {
+	keys := map[string][]string{}
+
+	for _, item := range items {
+		if item.Kind == "setting" {
+			keys[item.Domain] = append(keys[item.Domain], item.Key)
+		}
+	}
+
+	if len(keys) == 0 || store == nil || store.Unavailable() != "" {
+		return nil, nil
+	}
+
+	values := map[string]map[string]string{}
+
+	for _, domain := range slices.Sorted(maps.Keys(keys)) {
+		var err error
+		if values[domain], err = store.Read(domain, keys[domain]...); err != nil {
+			return nil, fmt.Errorf("read the settings of %s: %w", domain, err)
+		}
+	}
+
+	var live []expose.Item
+
+	for _, item := range items {
+		if item.Kind == "setting" {
+			item.Prior, item.HadPrior = values[item.Domain][item.Key]
+			live = append(live, item)
+		}
+	}
+
+	return live, nil
+}
+
+// driftedSettings returns the settings of the ledger that no longer have the
+// value oku wrote, each with its value now as its Prior.
+func driftedSettings(store settings.Store, ledger []expose.Item) ([]expose.Item, error) {
+	live, err := liveSettings(store, ledger)
+	if err != nil {
+		return nil, err
+	}
+
+	return slices.DeleteFunc(live, func(item expose.Item) bool {
+		return item.HadPrior && store.Same(item.Source, item.Prior)
+	}), nil
+}
+
+// repairSettings writes the value of the list again to each of items. It leaves
+// the ledger alone, which holds the value from before oku first wrote the key.
+func repairSettings(store settings.Store, items []expose.Item) error {
+	for _, item := range items {
+		if err := store.Write(item.Domain, item.Key, item.Source); err != nil {
+			return fmt.Errorf("set %s again: %w", item.Target, err)
+		}
+	}
+
+	return nil
+}
+
+// undoRepairs gives each of drifted the value that driftedSettings found, and
+// returns the ones it wrote. It skips one that has the value, since the OS may
+// have refused the write to it.
+func undoRepairs(store settings.Store, drifted []expose.Item) ([]expose.Item, error) {
+	live, err := liveSettings(store, drifted)
+	if err != nil {
+		return nil, err
+	}
+
+	var undone []expose.Item
+
+	for i, now := range live {
+		if now == drifted[i] {
+			continue
+		}
+
+		if err := settingHandler(store).Remove(drifted[i]); err != nil {
+			return undone, fmt.Errorf("restore %s: %w", now.Target, err)
+		}
+
+		undone = append(undone, now)
+	}
+
+	return undone, nil
+}
+
 // tellSettings runs the store's Applied with the domains in which before and
-// after differ in a setting.
-func tellSettings(opts Options, before, after []expose.Item) {
+// after differ in a setting, and those of repaired.
+func tellSettings(opts Options, before, after, repaired []expose.Item) {
 	var domains []string
+
+	for _, item := range repaired {
+		if !slices.Contains(domains, item.Domain) {
+			domains = append(domains, item.Domain)
+		}
+	}
 
 	for _, pair := range [][2][]expose.Item{{before, after}, {after, before}} {
 		for _, item := range pair[0] {

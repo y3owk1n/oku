@@ -128,8 +128,9 @@ Your age key for [secrets](secrets.md) goes in `%APPDATA%\sops\age\keys.txt`.
 
 [`[registry]`](os-settings.md) sets values under `HKCU` through `reg.exe`. oku
 puts back the value a name had before, with its type, when the name leaves the
-list, on `oku rollback` and on `oku self uninstall`. Some programs read a value
-only when they start, so restart them to see a change.
+list, on `oku rollback` and on `oku self uninstall`. When another program
+changes a value, the next `oku sync` writes the one of your list again. Some
+programs read a value only when they start, so restart them to see a change.
 
 ## Run a service
 

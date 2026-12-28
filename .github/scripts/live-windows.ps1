@@ -1191,6 +1191,9 @@ Count = 9
 Enabled = true
 Size = 48
 Names = ["one", "two"]
+Big = 5000000000
+Accent = "caf\u00e9 \u65e5\u672c"
+Empty = ""
 
 [defaults."com.apple.dock"]
 tilesize = 48
@@ -1203,6 +1206,28 @@ Check 'B153: registry values arrive with their types, and the table of macOS is 
     ($props.Delay -eq '0') -and ($props.Count -eq 9) -and ($props.Enabled -eq 1) -and ($props.Size -eq 48) -and
     (($props.Names -join ',') -eq 'one,two') -and ($kinds.GetValueKind('Delay') -eq 'String') -and
     ($kinds.GetValueKind('Size') -eq 'DWord') -and ($kinds.GetValueKind('Names') -eq 'MultiString')
+}
+
+& $oku sync --dry-run --exit-code
+Check 'B149: a sync finds no change in the values it wrote' { $LASTEXITCODE -eq 0 }
+
+# Something other than oku changes a value, a type and an array, and deletes one.
+Set-ItemProperty $regKey Delay 'other'
+New-ItemProperty -Force $regKey -Name Count -PropertyType String -Value '9' | Out-Null
+Set-ItemProperty $regKey Names ([string[]]('one'))
+Remove-ItemProperty $regKey Size
+
+& $oku sync --dry-run --exit-code
+Check 'B651: a dry run finds the settings that changed and writes none of them' {
+    ($LASTEXITCODE -eq 2) -and ((Get-ItemProperty $regKey).Delay -eq 'other')
+}
+
+Oku sync
+$props = Get-ItemProperty $regKey
+Check 'B149: a value that changed outside oku is written again' {
+    ($props.Delay -eq '0') -and ($props.Count -eq 9) -and
+    ((Get-Item $regKey).GetValueKind('Count') -eq 'DWord') -and
+    (($props.Names -join ',') -eq 'one,two') -and ($props.Size -eq 48)
 }
 
 Set-Content $listPath $withoutFiles -NoNewline
