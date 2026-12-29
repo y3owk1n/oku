@@ -64,7 +64,8 @@ apps, fonts, services, and environment variables.
 
 Besides packages, the global list places files in the user's home directory,
 as links, fixed text, templates rendered from the list's variables or secrets
-from a sops or an age file, and sets
+from a sops or an age file. It sets single keys of a JSON file that an app also
+writes. It also sets
 per-user settings of the OS: preference domains on macOS, dconf on Linux, the
 current user's registry on Windows. A colour scheme is a table of variables, so
 changing it changes the colours of every rendered file in one generation.

@@ -182,7 +182,9 @@ func TestB253ARepoListPlacesItsFilesAndSecretsFromTheSameCommit(t *testing.T) {
 			"[files]\n" +
 			"\"{{home}}/.config/nvim\" = { link = \"../files/nvim\" }\n" +
 			"\"{{home}}/.greeting\" = { render = \"../files/greeting.tmpl\" }\n" +
-			"\"{{home}}/.token\" = { text = \"{{secret.token}}\" }\n",
+			"\"{{home}}/.token\" = { text = \"{{secret.token}}\" }\n" +
+			"\"{{home}}/.app.json\" = { merge = \"../files/app.json\" }\n",
+		"files/app.json":      `{"name": "{{name}}"}`,
 		"files/nvim/init.lua": "-- init\n",
 		"files/greeting.tmpl": "hello {{name}}\n",
 		"secrets/token.age":   cipher.String(),
@@ -200,6 +202,7 @@ func TestB253ARepoListPlacesItsFilesAndSecretsFromTheSameCommit(t *testing.T) {
 			home(".config", "nvim", "init.lua"): "-- init\n",
 			home(".greeting"):                   "hello world\n",
 			home(".token"):                      "s3cret",
+			home(".app.json"):                   "{\n  \"name\": \"world\"\n}\n",
 		} {
 			if body, _ := os.ReadFile(file); string(body) != want {
 				t.Fatalf("%s holds %q, want %q\n%s", file, body, want, out)
@@ -240,6 +243,7 @@ func TestB253AFileOfARepoListCannotReachOutThroughAPackage(t *testing.T) {
 	for name, entry := range map[string]string{
 		// A render or a secret is a file of the repo, and {{pkg.}} is not special.
 		"render": `{ render = "{{pkg.tool}}/../../../../.ssh/id_ed25519" }`,
+		"merge":  `{ merge = "{{pkg.tool}}/../../../../.ssh/config.json" }`,
 		// A link may name a file of a package, inside that package.
 		"link": `{ link = "{{pkg.tool}}/../../../../.ssh" }`,
 	} {

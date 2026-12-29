@@ -108,7 +108,7 @@ func (e env) wantedItems(
 	for _, s := range wantedSettings {
 		wanted = append(wanted, expose.Item{
 			Kind: "setting", Domain: s.Domain, Key: s.Key, Source: s.Value,
-			Target: s.Domain + " " + s.Key,
+			Target: settingName(s),
 		})
 	}
 
@@ -216,7 +216,12 @@ func (e env) planExposed(
 		system = false
 	}
 
-	return exposePlan{wanted: wanted, defs: defs, elevated: system}, ledger.Check(wanted)
+	leaving := expose.Minus(ledger.Items, wanted)
+	if err := checkMerges(expose.Minus(wanted, ledger.Items), leaving); err != nil {
+		return exposePlan{}, err
+	}
+
+	return exposePlan{wanted: wanted, defs: defs, elevated: system}, ledger.Check(wanted, mergeClears)
 }
 
 // placeExposed makes the apps, fonts and services on this machine match plan.
@@ -243,10 +248,9 @@ func (e env) placeExposed(cmd *cobra.Command, opts Options, plan exposePlan) err
 		return err
 	}
 
-	store, _ := settingsStore(opts)
 	repairs := plan.repairs()
 
-	if err := repairSettings(store, repairs); err != nil {
+	if err := repairSettings(settingStores(opts), repairs); err != nil {
 		return err
 	}
 
@@ -495,9 +499,8 @@ func (e env) handlers(
 		return e.applyAsRoot(ctx, opts, action, systemChange{item, defs[item.Name]})
 	}
 
-	store, _ := settingsStore(opts)
 	handlers := map[string]expose.Handler{
-		"setting": settingHandler(store),
+		"setting": settingHandler(settingStores(opts)),
 		"secret":  secretHandler(secrets),
 	}
 

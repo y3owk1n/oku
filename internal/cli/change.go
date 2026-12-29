@@ -211,8 +211,11 @@ func (e env) plan(cmd *cobra.Command, opts Options, c change) (pending, exposePl
 			return pending{}, exposePlan{}, err
 		}
 
-		store, _ := settingsStore(opts)
-		if plan.drifted, err = driftedSettings(store, ledger.Items); err != nil {
+		if plan.drifted, err = driftedSettings(settingStores(opts), ledger.Items); err != nil {
+			return pending{}, exposePlan{}, err
+		}
+
+		if err := checkMerges(plan.repairs(), expose.Minus(ledger.Items, plan.wanted)); err != nil {
 			return pending{}, exposePlan{}, err
 		}
 	}
@@ -246,7 +249,7 @@ func (e env) writePending(p pending) error {
 		return err
 	}
 
-	return list.WriteFile(filepath.Join(e.data, pendingFile), data)
+	return list.WritePrivate(filepath.Join(e.data, pendingFile), data)
 }
 
 // rewritten returns the targets whose content generation to gives other bytes
@@ -597,8 +600,7 @@ func (e env) revert(ctx context.Context, opts Options, p pending) ([]string, err
 
 		var undone []expose.Item
 		if err == nil {
-			store, _ := settingsStore(opts)
-			undone, err = undoRepairs(store, p.Drifted)
+			undone, err = undoRepairs(settingStores(opts), p.Drifted)
 		}
 
 		tellSettings(opts, before, ledger.Items, undone)

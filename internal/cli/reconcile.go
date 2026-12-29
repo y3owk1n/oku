@@ -150,7 +150,7 @@ func reconcile(
 		return err
 	}
 
-	files, err := e.resolveFiles(all.files, locations, vars, all.secrets, pkgs)
+	files, merges, err := e.resolveFiles(all.files, locations, vars, all.secrets, pkgs)
 	if err != nil {
 		return err
 	}
@@ -159,6 +159,8 @@ func reconcile(
 	if err != nil {
 		return err
 	}
+
+	wantedSettings = append(wantedSettings, merges...)
 
 	reqs := append(install.HostHere(all.host), jobsHost(jobs)...)
 	out := cmd.OutOrStdout()

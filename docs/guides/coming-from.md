@@ -65,6 +65,7 @@ What oku does not do:
 |---|---|
 | `stow <dir>`, a symlink into your dotfiles repo | A `link` entry in `[files]` |
 | A file that chezmoi copies | A `text` entry |
+| A chezmoi `modify_` script for a JSON file | A `merge` entry |
 | A chezmoi template | A `render` entry, with values from `[vars]` |
 | `chezmoi apply` | `oku sync` |
 | `chezmoi diff` | `oku sync --dry-run --diff`, which prints how the text of each file would change, with secrets left out |

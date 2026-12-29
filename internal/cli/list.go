@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/y3owk1n/oku/internal/expose"
+	"github.com/y3owk1n/oku/internal/jsonfile"
 	"github.com/y3owk1n/oku/internal/list"
 	"github.com/y3owk1n/oku/internal/lock"
 	"github.com/y3owk1n/oku/internal/ui"
@@ -159,6 +160,8 @@ func (e env) listFiles(cmd *cobra.Command, opts Options) error {
 			kind, source = "render", f.file.Render
 		case f.file.Secret != "":
 			kind, source = "secret", f.file.Secret
+		case f.file.Merge != "":
+			kind, source = "merge", f.file.Merge
 		}
 
 		rows = append(rows, row{f.file.Target, kind, source, f.dir})
@@ -227,6 +230,13 @@ func (e env) listSettings(cmd *cobra.Command, opts Options) error {
 		rows = append(rows, r)
 	}
 
+	// A key of a merged file has its value only after a sync filled it in.
+	for _, item := range ledger.Items {
+		if path, merged := strings.CutPrefix(item.Domain, jsonfile.Prefix); merged && item.Kind == "setting" {
+			rows = append(rows, row{path, item.Key, json.RawMessage(item.Source), item.Prior, item.HadPrior})
+		}
+	}
+
 	if wantJSON(cmd) {
 		return printJSON(cmd, rows)
 	}
@@ -254,7 +264,7 @@ func (e env) listSettings(cmd *cobra.Command, opts Options) error {
 			return err
 		}
 
-		tab.Styled([]string{r.Domain, r.Key, string(value), prior}, s.Bold, nil, nil, s.Dim)
+		tab.Styled([]string{s.Home(r.Domain), r.Key, string(value), prior}, s.Bold, nil, nil, s.Dim)
 	}
 
 	return tab.Write(out)

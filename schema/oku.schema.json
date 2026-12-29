@@ -278,24 +278,26 @@
       "additionalProperties": { "anyOf": [{ "type": "string" }, { "$ref": "#/definitions/vars" }] }
     },
     "file": {
-      "description": "One of link, text, render and secret says what the file holds.",
+      "description": "One of link, text, render, secret and merge says what the file holds.",
       "type": "object",
       "additionalProperties": false,
       "oneOf": [
         { "required": ["link"], "properties": { "link": { "minLength": 1 } } },
         { "required": ["text"] },
         { "required": ["render"], "properties": { "render": { "minLength": 1 } } },
-        { "required": ["secret"], "properties": { "secret": { "minLength": 1 } } }
+        { "required": ["secret"], "properties": { "secret": { "minLength": 1 } } },
+        { "required": ["merge"], "properties": { "merge": { "minLength": 1 } } }
       ],
       "properties": {
         "link": { "description": "The path the target links to.", "type": "string" },
         "text": { "description": "The content of the file. Expands {{name}}.", "type": "string" },
         "render": { "description": "The path of a template that gives the content.", "type": "string" },
         "secret": { "description": "The path of an encrypted file whose value is the content.", "type": "string" },
+        "merge": { "description": "The path of a JSON file whose keys oku sets in the target, which keeps its other keys.", "type": "string" },
         "key": { "description": "With secret, the path of one value in a sops file.", "type": "string" },
-        "mode": { "description": "The permission of a file with content, such as \"0600\". Not for a link.", "type": "string", "pattern": "^0*[0-7]{1,3}$" },
+        "mode": { "description": "The permission of a file with content, such as \"0600\". Not for a link or a merge.", "type": "string", "pattern": "^0*[0-7]{1,3}$" },
         "when": { "$ref": "#/definitions/when" },
-        "vars": { "description": "Overrides [vars] for a text or a render entry.", "type": "object", "additionalProperties": { "type": "string" } },
+        "vars": { "description": "Overrides [vars] for a text, a render or a merge entry.", "type": "object", "additionalProperties": { "type": "string" } },
         "also": { "description": "More targets that get the same file.", "type": "array", "minItems": 1, "items": { "type": "string" } }
       }
     },
