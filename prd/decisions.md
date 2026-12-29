@@ -853,6 +853,10 @@ it found, or that there was none. A key that leaves the list gets that value
 back, also on `rollback` and `self uninstall`. Settings have no atomic switch,
 so each one is a step of the apply in D59.
 
+When a key gets another value, oku writes it once, and the ledger keeps the
+recorded old value. oku does not restore the old value first, because an app
+could read it.
+
 Why: setting keys are not portable, and one `[settings]` table would suggest
 that a key works on every OS. Without the recorded old value oku could not
 reverse a setting. User scope keeps settings out of the elevation path of D43.

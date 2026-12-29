@@ -2138,7 +2138,7 @@ order step in `prd/product.md`.
   it. With `--exit-code` they exit with 2.
 - B168 [15] A key under `[defaults-currenthost.<domain>]` is set for this Mac
   only, the way `defaults -currentHost` does, and leaves the domain of the user
-  alone. B149, B150 and B651 hold for it.
+  alone. B149, B150, B651 and B652 hold for it.
 - B150 [15] A key that leaves the list gets back the value it had before oku
   first wrote it, or is deleted when it had none. `rollback` does the same.
   When a setting of the generation changed outside oku, `rollback` writes it
@@ -2150,9 +2150,12 @@ order step in `prd/product.md`.
   for a `text` entry. `{{pkg.<name>}}`, `{{secret.<name>}}` and a name that is
   not set are errors that name the setting, and `sync` changes nothing. oku
   skips a table of another OS before it fills anything in it.
+- B652 [15] When a key gets another value in the list, `sync`, `update` and
+  `rollback` write the new value once. They do not restore the value from
+  before oku first.
 - B152 [15] A `[registry]` key outside `HKCU` is an error.
 - B153 [15] `[registry]` on Windows and `[dconf]` on Linux behave as B149,
-  B150 and B651 describe.
+  B150, B651 and B652 describe.
 
 ## Secrets
 
