@@ -74,6 +74,14 @@ func wants(items []Item, item Item) bool {
 	})
 }
 
+// settingAt returns the index in items of the setting with the target of item,
+// or -1. The two may hold different values.
+func settingAt(items []Item, item Item) int {
+	return slices.IndexFunc(items, func(other Item) bool {
+		return item.Kind == "setting" && other.Kind == "setting" && other.Target == item.Target
+	})
+}
+
 // Handler places and removes items of one kind. Apps and fonts are files, and
 // oku copies them itself. A service goes through the OS's service manager.
 type Handler struct {
@@ -404,7 +412,7 @@ func (l *Ledger) Sync(wanted []Item, handlers map[string]Handler) error {
 	}
 
 	for _, have := range slices.Clone(l.Items) {
-		if wants(wanted, have) {
+		if wants(wanted, have) || settingAt(wanted, have) >= 0 {
 			continue
 		}
 
@@ -418,7 +426,12 @@ func (l *Ledger) Sync(wanted []Item, handlers map[string]Handler) error {
 			continue
 		}
 
-		if before := handlers[want.Kind].Before; before != nil {
+		// The ledger keeps the value from before oku when a setting changes. oku does
+		// not restore that value first, because an app may read it.
+		if i := settingAt(l.Items, want); i >= 0 {
+			want.Prior, want.HadPrior = l.Items[i].Prior, l.Items[i].HadPrior
+			l.Items = slices.Delete(l.Items, i, i+1)
+		} else if before := handlers[want.Kind].Before; before != nil {
 			var err error
 			if want, err = before(want); err != nil {
 				return fmt.Errorf("read %s %s: %w", want.Kind, want.Target, err)
