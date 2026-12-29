@@ -46,11 +46,11 @@ Run these before you open a pull request. CI runs the same checks.
 CI in `.github/workflows/ci.yml` runs `go vet ./...` and the tests as `just test`
 does on ubuntu, macOS and Windows runners, lints once per `GOOS` on Linux, runs
 `live-linux.sh` on ubuntu and `live-host.sh` in Fedora and Arch containers, and
-tests the GitHub action. It runs on pull requests only. `main` takes merged pull
-requests, so a merge runs nothing again, and the release pull request, which
-only bumps the version and the changelog, skips every job. It installs its tools with the `oku` action from
-`oku.lock`, with the nightly oku, so a broken commit cannot break the tools
-that test it.
+tests the GitHub action. It runs on each pull request, and again on `main` after
+a merge, since a pull request can merge before its macOS jobs get a runner. The
+release pull request only bumps the version and the changelog, so it skips every
+job. CI installs its tools with the `oku` action from `oku.lock`, with the
+nightly oku, so a broken commit cannot break the tools that test it.
 
 `.github/workflows/vuln.yml` runs `govulncheck` on each pull request and every
 Monday, since a new advisory can appear without a change to oku. It fails when
