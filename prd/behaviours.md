@@ -2058,7 +2058,7 @@ order step in `prd/product.md`.
 - B136 [13] A `text` entry writes that text to the target, with `mode` when
   given.
 - B137 [13] oku refuses a target that exists and that it did not write, names
-  it, and changes nothing.
+  it, and changes nothing. The target of a `merge` entry may exist (B653).
 - B138 [13] A target whose entry leaves the list is gone after `sync`.
   `rollback` brings it back with the bytes it had.
 - B139 [13] A target starts with `{{home}}`, `{{config}}`, `{{data}}`,
@@ -2072,6 +2072,28 @@ order step in `prd/product.md`.
   that overrides `[vars]` for that entry. Two entries may share a target when
   their `when` clauses differ. `vars` on a `link` or a `secret` entry is an
   error.
+- B653 [13] A `merge` entry sets the keys of its JSON source in the JSON file at
+  the target. An object adds its keys to the object of the same name, and any
+  other value replaces the whole value. Every other key, the comments and the
+  mode of the target stay as they were. oku creates a target that does not
+  exist. Strings of the source take variables, locations and
+  `{{pkg.<name>}}`.
+- B654 [13] When something other than oku changed or deleted a merged key,
+  `sync` and `update` write it again and name it, as B149 and B651 say for a
+  setting. Another layout or another form of the same number is no change.
+- B655 [13] A merged key that leaves the source gets back the value it had before
+  oku first wrote it, or is deleted when it had none. An object that this leaves
+  empty goes too, unless a line above it has a comment. oku removes a file that
+  holds only `{}` after that. Both hold when the object or the file was empty
+  before oku.
+  `rollback` and `self uninstall` do the same.
+- B656 [13] oku stops before any change and names the file when a merge source or
+  target is not a JSON object, when either has a key twice on the path of a
+  merged key, or when a value above a key to set is not an object. A key to
+  remove does not exist in that case, and oku goes on. A source with an empty
+  object or `{{secret.<name>}}` is an error, and so is a `merge` entry with
+  `mode`.
+- B657 [13] A merged key may change from a plain value to an object and back.
 - B587 [13] A `[files]` entry with `also` places the same file at each target
   of `also` too, with every other key of the entry. Each target is a file of
   its own, which a later sync removes alone. A list names each target once. It
@@ -2121,7 +2143,7 @@ order step in `prd/product.md`.
 - B226 [13] `oku list --files` shows each file entry for this machine with
   its kind, source and the list that declares it. `oku list --settings` shows
   each setting of this OS with its value and the value the key had before oku
-  wrote it. Both take `--json`.
+  wrote it, and each merged key the same way. Both take `--json`.
 
 ## Settings
 

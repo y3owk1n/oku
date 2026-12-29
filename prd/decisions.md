@@ -2257,3 +2257,27 @@ puts it back after the ledger sync.
 
 `add` and `remove` leave settings alone, as they do not read the tables of the
 list.
+
+## D138. A merged JSON key is a setting whose domain is the file
+
+A `merge` entry owns single keys of a JSON file that an app also writes. The
+ledger and a generation hold each key as a setting (D62). Its domain is `json:`
+and the path of the file, and its key is a JSON pointer. Why: settings already
+keep the value from before oku and come back on `rollback`. oku also undoes them
+after a killed change (D59), and writes them again after a change outside oku
+(D137).
+
+An array is one value. Why: two arrays have no merge that is right for every
+app, and the user could not remove an element that the app added.
+
+A merge takes no secret, because the ledger and a generation keep each value as
+plain text. The ledger also holds the old values of a file that may be private,
+so oku writes `exposed.toml` and `pending.toml` with mode `0600`.
+
+oku edits the file with `github.com/tailscale/hujson`. Why: `encoding/json` drops
+the comments and the order of the keys, and many apps take JSON with comments.
+The module has no releases, so `go.mod` names a commit.
+
+A target may exist before the first sync, which B137 refuses for other entries.
+Why: the app made the file, and oku can undo each key it sets. oku does not merge
+TOML, YAML and INI files until someone asks.
