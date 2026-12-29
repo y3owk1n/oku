@@ -63,9 +63,10 @@ type File struct {
 	// Target is the path as the list has it, starting with a location variable
 	// such as {{home}}.
 	Target string
-	// Link is the path the target links to. Text is the content of the target,
-	// and Render is the path of a template that gives the content. An entry has
-	// one of the three, and HasText tells an empty text from none.
+	// An entry has one of Link, Text, Render, Secret and Merge. Link is the path
+	// the target links to. Text is the content of the target, and Render is the
+	// path of a template that gives the content. HasText tells an empty text from
+	// none.
 	Link    string
 	Text    string
 	HasText bool
@@ -74,11 +75,14 @@ type File struct {
 	// the path of one value in it.
 	Secret string
 	Key    string
+	// Merge is the path of a JSON file whose keys oku sets in the target, which
+	// keeps its other keys.
+	Merge string
 	// Mode is the permission of a file with content. Zero means read-only.
 	Mode fs.FileMode
 	// When limits the entry to matching platforms. The empty When matches all.
 	When platform.When
-	// Vars overrides [vars] for a text or a render entry.
+	// Vars overrides [vars] for a text, a render or a merge entry.
 	Vars map[string]string
 }
 
@@ -518,7 +522,7 @@ func flattenVars(vars map[string]string, prefix string, table map[string]any) er
 func toFile(value any) (File, error) {
 	table, ok := value.(map[string]any)
 	if !ok {
-		return File{}, errors.New("want a table with link, text, render or secret")
+		return File{}, errors.New("want a table with link, text, render, secret or merge")
 	}
 
 	var f File
@@ -536,6 +540,8 @@ func toFile(value any) (File, error) {
 			f.Render = text
 		case "secret":
 			f.Secret = text
+		case "merge":
+			f.Merge = text
 		case "key":
 			f.Key = text
 		case "mode":
@@ -568,7 +574,7 @@ func toFile(value any) (File, error) {
 			continue
 		default:
 			return f, fmt.Errorf(
-				"%s is not a key of a file, use link, text, render, secret, key, mode, when, vars or also",
+				"%s is not a key of a file, use link, text, render, secret, merge, key, mode, when, vars or also",
 				key,
 			)
 		}
@@ -580,7 +586,7 @@ func toFile(value any) (File, error) {
 
 	kinds := 0
 
-	for _, set := range []bool{f.Link != "", f.HasText, f.Render != "", f.Secret != ""} {
+	for _, set := range []bool{f.Link != "", f.HasText, f.Render != "", f.Secret != "", f.Merge != ""} {
 		if set {
 			kinds++
 		}
@@ -588,15 +594,17 @@ func toFile(value any) (File, error) {
 
 	switch {
 	case kinds != 1:
-		return f, errors.New("a file needs exactly one of link, text, render and secret")
+		return f, errors.New("a file needs exactly one of link, text, render, secret and merge")
 	case f.Key != "" && f.Secret == "":
 		return f, errors.New("key names a value of a secret, so it needs secret")
 	case f.Link != "" && f.Mode != 0:
 		return f, errors.New(
 			"mode does not apply to a link, which has the permissions of its source",
 		)
+	case f.Merge != "" && f.Mode != 0:
+		return f, errors.New("mode does not apply to a merge, which keeps the permissions of the target")
 	case f.Vars != nil && (f.Link != "" || f.Secret != ""):
-		return f, errors.New("vars applies to text and render, which fill in variables")
+		return f, errors.New("vars applies to text, render and merge, which fill in variables")
 	}
 
 	var err error
@@ -884,9 +892,14 @@ func edit(path, name, line string) error {
 // old file or the new one. A symlink at path stays, and the file it points at
 // gets the data, as for an oku.toml that lives in a dotfiles repo. The file
 // keeps its mode, and a new one gets 0644.
-func WriteFile(path string, data []byte) error {
-	mode := fs.FileMode(0o644)
+func WriteFile(path string, data []byte) error { return writeFile(path, data, 0) }
 
+// WritePrivate is WriteFile for a file that only the user may read, whatever
+// mode it has now.
+func WritePrivate(path string, data []byte) error { return writeFile(path, data, 0o600) }
+
+// writeFile gives the file mode, or without one the mode it has now.
+func writeFile(path string, data []byte, mode fs.FileMode) error {
 	if target, err := filepath.EvalSymlinks(path); err == nil {
 		path = target
 	} else if link, linkErr := os.Readlink(path); linkErr == nil {
@@ -898,8 +911,12 @@ func WriteFile(path string, data []byte) error {
 		path = link
 	}
 
-	if info, err := os.Stat(path); err == nil {
-		mode = info.Mode().Perm()
+	if mode == 0 {
+		mode = 0o644
+
+		if info, err := os.Stat(path); err == nil {
+			mode = info.Mode().Perm()
+		}
 	}
 
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

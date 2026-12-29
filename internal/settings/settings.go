@@ -26,6 +26,7 @@ const CurrentHost = "currentHost:"
 // Store is one mechanism of the OS that holds settings, such as the preference
 // domains of macOS.
 type Store interface {
+	Values
 	// Unavailable says why this machine cannot use the store, or is empty. oku
 	// then skips the store's table and says so, because one list also serves a
 	// machine without a desktop.
@@ -33,6 +34,13 @@ type Store interface {
 	// Encode turns a value of the list into a fragment, or says why this store
 	// cannot hold it.
 	Encode(value any) (string, error)
+	// Applied tells the OS that settings in these domains changed. It runs once
+	// after a change.
+	Applied(domains []string)
+}
+
+// Values reads and writes the settings of a domain.
+type Values interface {
 	// Read returns the fragment of each of keys that is set in domain. It asks
 	// the OS once, however many keys there are.
 	Read(domain string, keys ...string) (map[string]string, error)
@@ -41,9 +49,6 @@ type Store interface {
 	Same(want, have string) bool
 	Write(domain, key, fragment string) error
 	Delete(domain, key string) error
-	// Applied tells the OS that settings in these domains changed. It runs once
-	// after a change.
-	Applied(domains []string)
 }
 
 // EncodePlist turns a value of the list into a fragment of an XML property

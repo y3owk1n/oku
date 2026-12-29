@@ -52,9 +52,9 @@ Every key starts with one of these locations:
 The rest of the key may use your own [variables](#fill-files-from-variables).
 A key that is only the location, such as `"{{home}}"`, is an error.
 
-## Choose link, text, render or secret
+## Choose link, text, render, secret or merge
 
-An entry holds exactly one of these four keys:
+An entry holds exactly one of these five keys:
 
 | Key | What the path becomes |
 |---|---|
@@ -62,13 +62,15 @@ An entry holds exactly one of these four keys:
 | `text` | A file with this content. oku keeps the content in the [generation](../how-oku-works.md#generation), read-only, and the path is a symlink to it. |
 | `render` | Like `text`, with the content read from a template, see [Fill files from variables](#fill-files-from-variables). |
 | `secret` | A value that oku decrypts from a sops or an age file, see [Place a secret](#place-a-secret). |
+| `merge` | The JSON file that is already at the path, with your keys set in it, see [Share a JSON file with an app](#share-a-json-file-with-an-app). |
 
-A relative source of `link`, `render` or `secret` starts at the directory of
-the list that declares the entry, not at your working directory. A `link` may
-also name an absolute path.
+A relative source of `link`, `render`, `secret` or `merge` starts at the
+directory of the list that declares the entry, not at your working directory.
+A `link` may also name an absolute path.
 
 Use `link` for a config that you edit all day, such as an editor config. Use
-`text` or `render` for a file that only oku should change.
+`text` or `render` for a file that only oku should change. Use `merge` for a
+JSON file that an app also writes.
 
 ### Set a file's mode
 
@@ -88,7 +90,8 @@ Use `link` for a config that you edit all day, such as an editor config. Use
   content. The next `oku sync` stops and names the file. Move the edit into the
   list and delete the file, and oku writes it again.
 - `mode` on a `link` is an error, because a link has the permissions of its
-  source.
+  source. It is an error on a `merge` too, which keeps the permissions of the
+  file.
 
 When the directory above the path is missing, oku creates it. It gets mode
 `0700` when the entry is a secret or its mode gives group and others nothing,
@@ -159,7 +162,8 @@ oku: /home/you/.config/oku/files/ghostty.tmpl:1: font is not set in [vars]
 
 ### Override a variable for one entry
 
-`vars` on a `text` or `render` entry overrides `[vars]` for that entry only:
+`vars` on a `text`, `render` or `merge` entry overrides `[vars]` for that entry
+only:
 
 ```toml
 [files]
@@ -283,6 +287,49 @@ my-skills = "./packages/my-skills.toml"
 `data = true` together with another output, such as `bin`, is an error. See
 [the manifest reference](../reference/manifest.md).
 
+## Share a JSON file with an app
+
+Some apps write their own settings file, such as `settings.json` of Claude Code
+or VS Code. A `merge` entry sets the keys you choose and does not change the
+other keys. Put only your keys in the source:
+
+```json
+// files/claude.json
+{
+  "theme": "dark",
+  "permissions": { "deny": ["Bash(rm:*)"] }
+}
+```
+
+```toml
+[files]
+"{{home}}/.claude/settings.json" = { merge = "./files/claude.json" }
+```
+
+```
+$ oku sync
+set /home/you/.claude/settings.json /theme
+set /home/you/.claude/settings.json /permissions/deny
+profile now holds 0 packages, 2 settings, generation 1, 20ms
+```
+
+oku names a key by its path in the file, with `/` between the parts. Here the
+app keeps `permissions.allow` and every other key, and the file keeps its
+comments.
+
+- An array is one value. `deny` above replaces the whole array in the file.
+- When you or the app change one of your keys, the next `oku sync` writes your
+  value again and names the key. To keep the new value, put it in the source.
+- When you delete a key from the source, `oku sync` puts back the value the file
+  had before oku. `oku rollback` does the same for a generation without it.
+- A string of the source may use [variables](#fill-files-from-variables), but no
+  `{{secret.<name>}}`, because a generation keeps the values as plain text.
+- An app that rewrites its whole file while it runs may undo a sync. Quit the
+  app first, or run `oku sync` again.
+
+`oku list --settings` shows each key with the value it had before. The
+[reference](../reference/oku-toml.md#merge-into-a-json-file) has every rule.
+
 ## Place a secret
 
 A `secret` entry writes one value that oku decrypts from a
@@ -309,7 +356,9 @@ oku: /home/you/.config/git/config already exists and oku did not put it there
 move it away, or take it out of [files]
 ```
 
-Move the file into your repo, point the entry at it, and sync again:
+A [`merge`](#share-a-json-file-with-an-app) entry may name a file that exists.
+For any other entry, move the file into your repo, point the entry at it, and
+sync again:
 
 ```sh
 mv ~/.config/git/config ~/.config/oku/files/git-config
@@ -376,8 +425,8 @@ is. See [Undo and clean up](undo-and-clean-up.md).
 
 - For a list from a repo, oku puts the repo's files at the pinned commit in
   the store, and a `link` leads there. The linked file is read-only, and it
-  changes when the list's commit changes. A `link`, `render` or `secret` path
-  of such a list must stay inside the repo.
+  changes when the list's commit changes. A `link`, `render`, `secret` or `merge`
+  path of such a list must stay inside the repo.
 - `oku add` and `oku remove` carry `[files]` over unchanged. Only `oku sync`
   and `oku update` read the table again.
 

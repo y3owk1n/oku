@@ -75,7 +75,7 @@ func newGenerationsCmd(opts Options) *cobra.Command {
 
 					settings := []settingRow{}
 					for _, s := range gen.Settings {
-						settings = append(settings, settingRow{s.Domain, s.Key, s.Value})
+						settings = append(settings, settingRow{settingDomain(s.Domain), s.Key, s.Value})
 					}
 
 					rows = append(rows, row{

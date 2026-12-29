@@ -62,6 +62,11 @@ type Item struct {
 // before oku wrote it.
 func Holds(items []Item, item Item) bool { return wants(items, item) }
 
+// Minus returns the items that others does not hold.
+func Minus(items, others []Item) []Item {
+	return slices.DeleteFunc(slices.Clone(items), func(item Item) bool { return wants(others, item) })
+}
+
 // wants reports whether items holds item, apart from what a Handler's Before
 // added to the one in the ledger and the mode of a directory to create.
 func wants(items []Item, item Item) bool {
@@ -90,6 +95,9 @@ type Handler struct {
 	// Before returns the item to record in the ledger, and runs before Place. A
 	// setting uses it to keep the value it is about to replace.
 	Before func(Item) (Item, error)
+	// Clears reports whether removing the items in leaving also removes the file
+	// at target. A setting uses it, since it may be a key in that file.
+	Clears func(leaving []Item, target string) (bool, error)
 }
 
 // Ledger is the record of everything oku exposed. "oku self uninstall" replays it.
@@ -128,7 +136,9 @@ func (l *Ledger) write() error {
 		return fmt.Errorf("write %s: %w", l.path, err)
 	}
 
-	if err := list.WriteFile(l.path, data); err != nil {
+	// The value a setting had before oku may come from a file that only the user
+	// can read.
+	if err := list.WritePrivate(l.path, data); err != nil {
 		return fmt.Errorf("write %s: %w", l.path, err)
 	}
 
@@ -228,8 +238,10 @@ func Wanted(name, storePath string, launchers []Launcher, dirs Dirs, system bool
 }
 
 // Check reports the first wanted target that exists and that oku did not put
-// there. It changes nothing.
-func (l *Ledger) Check(wanted []Item) error {
+// there. clears is the Clears of the settings. It changes nothing.
+func (l *Ledger) Check(wanted []Item, clears func([]Item, string) (bool, error)) error {
+	leaving := Minus(l.Items, wanted)
+
 	for _, want := range wanted {
 		// A setting is no path, so nothing of the user's can be in its way.
 		if wants(l.Items, want) || want.Target == "" || want.Kind == "setting" {
@@ -245,6 +257,14 @@ func (l *Ledger) Check(wanted []Item) error {
 
 		if _, err := os.Lstat(want.Target); err != nil {
 			continue
+		}
+
+		if clears != nil {
+			if cleared, err := clears(leaving, want.Target); err != nil {
+				return err
+			} else if cleared {
+				continue
+			}
 		}
 
 		if want.Kind == "file" || want.Kind == "secret" {
@@ -407,7 +427,7 @@ func (l *Ledger) Sync(wanted []Item, handlers map[string]Handler) error {
 		return gone
 	})
 
-	if err := l.Check(wanted); err != nil {
+	if err := l.Check(wanted, handlers["setting"].Clears); err != nil {
 		return err
 	}
 

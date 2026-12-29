@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -204,7 +205,9 @@ func TestB457ATemplateNamesTheFilesOfAPackageAndFollowsItsVersion(t *testing.T) 
 
 	m.writeFilesList(t, string(listed)+"\n[files]\n"+
 		"\"{{home}}/tool.desktop\" = { render = \"./tool.desktop.tmpl\" }\n"+
-		"\"{{home}}/tool.path\" = { text = \"{{pkg.tool}}\" }\n")
+		"\"{{home}}/tool.path\" = { text = \"{{pkg.tool}}\" }\n"+
+		"\"{{home}}/tool.json\" = { merge = \"./tool.json\" }\n")
+	must(t, os.WriteFile(filepath.Join(m.config, "tool.json"), []byte(`{"dir": "{{pkg.tool}}"}`), 0o644))
 
 	_, err = m.run(t, "", "sync")
 	must(t, err)
@@ -228,6 +231,27 @@ func TestB457ATemplateNamesTheFilesOfAPackageAndFollowsItsVersion(t *testing.T) 
 		t.Fatalf("the text does not name the files of tool, got %q", body)
 	}
 
+	merged := func() string {
+		var body struct{ Dir string }
+
+		data, err := os.ReadFile(home("tool.json"))
+		must(t, err)
+		must(t, json.Unmarshal(data, &body))
+
+		return body.Dir
+	}
+
+	dir := func() string {
+		body, err := os.ReadFile(home("tool.path"))
+		must(t, err)
+
+		return string(body)
+	}
+
+	if merged() != dir() {
+		t.Fatalf("the merge names %s, not the files of tool in %s", merged(), dir())
+	}
+
 	server.tags = append(server.tags, "v1.1.0")
 
 	_, err = m.run(t, "", "update")
@@ -235,6 +259,10 @@ func TestB457ATemplateNamesTheFilesOfAPackageAndFollowsItsVersion(t *testing.T) 
 
 	if !strings.Contains(exec(), "1.1.0") {
 		t.Fatalf("after update the template does not name the file of tool 1.1.0")
+	}
+
+	if merged() != dir() {
+		t.Fatalf("after update the merge names %s, not the files of tool in %s", merged(), dir())
 	}
 }
 
@@ -517,7 +545,7 @@ func TestB192AnEntryOverridesVarsForItsOwnTemplate(t *testing.T) {
 		"\"{{home}}/.tool\" = { link = \"./files/tool.tmpl\", vars = { size = \"13\" } }\n")
 
 	_, err = m.run(t, "", "sync")
-	if err == nil || !strings.Contains(err.Error(), "vars applies to text and render") {
+	if err == nil || !strings.Contains(err.Error(), "vars applies to text, render and merge") {
 		t.Fatalf("want an error for vars on a link, got %v", err)
 	}
 }

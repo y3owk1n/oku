@@ -530,7 +530,7 @@ func inRepo(l *list.List, dir string) error {
 			return err
 		}
 
-		for _, p := range []string{f.Render, f.Secret} {
+		for _, p := range []string{f.Render, f.Secret, f.Merge} {
 			if err := check(what, p); err != nil {
 				return err
 			}

@@ -104,14 +104,14 @@ func generationDeltas(from, to profile.Generation) []delta {
 	for _, setting := range from.Settings {
 		if findSetting(to.Settings, setting) < 0 {
 			deltas = append(deltas, delta{
-				Kind: "setting", Name: setting.Domain + " " + setting.Key, Change: wasRemoved, Before: setting.Value,
+				Kind: "setting", Name: settingName(setting), Change: wasRemoved, Before: setting.Value,
 			})
 		}
 	}
 
 	for _, setting := range to.Settings {
 		i := findSetting(from.Settings, setting)
-		d := delta{Kind: "setting", Name: setting.Domain + " " + setting.Key, Change: wasAdded, After: setting.Value}
+		d := delta{Kind: "setting", Name: settingName(setting), Change: wasAdded, After: setting.Value}
 
 		switch {
 		case i < 0:

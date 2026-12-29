@@ -346,8 +346,8 @@ Prints one line per installed package: name, version and ref.
 
 | Flag | Effect |
 |---|---|
-| `--files` | Lists the [`[files]`](oku-toml.md#files) entries that apply to this machine instead: the target as the list writes it, the kind (`link`, `text`, `render` or `secret`), the source, and the directory of the list that declares it. |
-| `--settings` | Lists the [settings](oku-toml.md#settings-tables) of this OS instead: domain, key, the value the list wants, and the value the key had before oku wrote it, or `not set`. |
+| `--files` | Lists the [`[files]`](oku-toml.md#files) entries that apply to this machine instead: the target as the list writes it, the kind (`link`, `text`, `render`, `secret` or `merge`), the source, and the directory of the list that declares it. |
+| `--settings` | Lists the [settings](oku-toml.md#settings-tables) of this OS instead: domain, key, the value the list wants, and the value the key had before oku wrote it, or `not set`. It also lists each key that a [`merge`](oku-toml.md#merge-into-a-json-file) set, with the path of the file as the domain. |
 
 ```
 $ oku list

@@ -528,8 +528,8 @@ starts with a location:
 | `{{data}}` | `$XDG_DATA_HOME`, else `~/.local/share`. `%LOCALAPPDATA%` on Windows. |
 | `{{appdata}}`, `{{localappdata}}` | Windows only. An entry that uses one needs `when = { os = "windows" }`. |
 
-Each value is a table with exactly one of `link`, `text`, `render` and
-`secret`:
+Each value is a table with exactly one of `link`, `text`, `render`, `secret`
+and `merge`:
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -537,9 +537,10 @@ Each value is a table with exactly one of `link`, `text`, `render` and
 | `text` | string | The path gets this content. oku keeps it in the generation, read-only, and the path links to it. |
 | `render` | string | Like `text`, with the content from a template file beside the list. A `text` or a template may name `{{pkg.<name>}}`. See [\[vars\]](#vars). |
 | `secret` | string | The path gets a value decrypted from a sops or an age file. See [\[secrets\]](#secrets). |
+| `merge` | string | oku sets the keys of this JSON file in the JSON file at the path, and leaves its other keys alone. See [Merge into a JSON file](#merge-into-a-json-file). |
 | `key` | string | With `secret` only. The path of one value in a sops file, with `/` between its parts, such as `ssh/id_ed25519`. Without it the whole decrypted file is the value. |
-| `mode` | string | The permission of a `text`, `render` or `secret` file, such as `"0600"`, or `"0755"` for a script, up to `"0777"`. Without it the file is read-only, and a secret is `0600`. An error on a `link`. |
-| `vars` | table of strings | Overrides `[vars]` for this `text` or `render` entry, such as `vars = { font-size = "13" }`. An error on `link` and `secret`. |
+| `mode` | string | The permission of a `text`, `render` or `secret` file, such as `"0600"`, or `"0755"` for a script, up to `"0777"`. Without it the file is read-only, and a secret is `0600`. An error on `link` and `merge`. |
+| `vars` | table of strings | Overrides `[vars]` for this `text`, `render` or `merge` entry, such as `vars = { font-size = "13" }`. An error on `link` and `secret`. |
 | `when` | table or array | As for [packages](#when). |
 | `also` | array of strings | More paths that get the same file, each starting with a location. Every other key of the entry applies to each of them. |
 
@@ -555,7 +556,7 @@ Each value is a table with exactly one of `link`, `text`, `render` and
 Rules:
 
 - oku refuses a path that exists and that it did not write. It names the
-  path and changes nothing.
+  path and changes nothing. A `merge` may name a file that exists.
 - A list names each path once, as a key or in an `also`. It is an error when
   two entries of one list name the same path.
 - A path must stay inside its location. `"{{home}}/../../usr/local/bin/git"`
@@ -569,6 +570,35 @@ Rules:
 - `oku rollback` brings back the bytes of that generation.
 - On Windows a linked directory is a junction, and a linked file or a `text`
   is a copy, see [Windows](../guides/windows.md).
+
+#### Merge into a JSON file
+
+```toml
+[files]
+"{{home}}/.claude/settings.json" = { merge = "./files/claude.json" }
+```
+
+- The source holds a JSON object with the keys to set. Both files may have
+  comments and trailing commas.
+- An object in the source adds its keys to the object of the same name. Any
+  other value, such as an array, replaces the whole value in the target.
+- A string in the source may name a variable, a location or
+  `{{pkg.<name>}}`. `{{secret.<name>}}` is an error.
+- oku keeps the comments, the order of the keys and the layout of the target.
+  A new key goes to the end of its object.
+- When a key changed outside oku, `oku sync` and `oku update` write the value
+  of the source again and name the key.
+- A key that leaves the source gets back the value it had before oku wrote it,
+  and oku deletes a key that had none. `oku rollback` and `oku self uninstall`
+  do the same.
+- oku creates a target that does not exist.
+- When oku deletes a key, an object that this leaves empty goes too, unless a
+  line above it has a comment. oku removes a file that holds only `{}` after
+  that.
+- oku stops before it changes anything when the target is not valid JSON or has
+  a name twice. It also stops when a value above a key to set is not an object.
+  A key to remove does not exist in that case, so it does not stop oku.
+- An empty object in the source is an error, because it sets no key.
 
 ### [secrets]
 
@@ -667,8 +697,8 @@ happens after a write, such as the Dock restart, is in
 | `[files]`, `[secrets]` | yes | yes | error | error |
 
 For a list from a repo, oku puts the repo's files at the pinned commit in the
-store, and a `link` points there, read-only. A `link`, `render` or `secret` path of
-such a list must stay inside the repo.
+store, and a `link` points there, read-only. A `link`, `render`, `secret` or
+`merge` path of such a list must stay inside the repo.
 
 ## config.toml
 

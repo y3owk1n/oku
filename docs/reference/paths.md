@@ -181,10 +181,13 @@ oku also writes:
   `current` changes every such file in the same step. A `secret` points into
   `<data>/oku/secrets/`.
 - the keys of the [settings tables](oku-toml.md#settings-tables)
+- the keys that a [`merge`](oku-toml.md#merge-into-a-json-file) sets in a JSON
+  file of an app
 
 Before oku creates one of these, it records it in the ledger `exposed.toml`
 with the package or list it came from. For a setting it also records the value
-it had before.
+it had before. Only you can read the ledger, because such a value may come from
+a private file.
 `oku remove`, `oku rollback` and `oku sync` remove what the active generation
 no longer has, and `oku self uninstall` removes everything in the ledger. oku
 never overwrites a file that is not in its ledger.

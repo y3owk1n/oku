@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/y3owk1n/oku/internal/expose"
+	"github.com/y3owk1n/oku/internal/jsonfile"
 	"github.com/y3owk1n/oku/internal/list"
 	"github.com/y3owk1n/oku/internal/profile"
 	"github.com/y3owk1n/oku/internal/ref"
@@ -191,18 +192,9 @@ func content(
 	var refs []profile.SecretRef
 
 	text, err := render.Fill(text, origin, func(name string) (string, error) {
-		if pkgName, isPackage := strings.CutPrefix(name, "pkg."); isPackage {
-			return packageFiles(pkgName, pkgs)
-		}
-
 		secretName, isSecret := strings.CutPrefix(name, secretPrefix)
 		if !isSecret {
-			value, set := vars[name]
-			if !set {
-				return "", fmt.Errorf("%s is not set in [vars]", name)
-			}
-
-			return value, nil
+			return fillName(name, vars, pkgs)
 		}
 
 		listed, set := secrets[secretName]
@@ -268,17 +260,70 @@ func (e env) templateVars(listVars map[string]string) (locations, vars map[strin
 	return locations, vars, nil
 }
 
+// mergeKeys returns the settings that a merge entry makes of the keys in its
+// source, for the JSON file at target.
+func mergeKeys(f listedFile, target string, vars map[string]string, pkgs []profile.Package) ([]profile.Setting, error) {
+	source := f.file.Merge
+	if !filepath.IsAbs(source) {
+		source = filepath.Join(f.dir, filepath.FromSlash(source))
+	}
+
+	text, err := os.ReadFile(source)
+	if err != nil {
+		return nil, err
+	}
+
+	keys, err := jsonfile.Keys(text, func(text string) (string, error) {
+		return render.Fill(text, "a string", func(name string) (string, error) {
+			if strings.HasPrefix(name, secretPrefix) {
+				return "", errors.New("a merge takes no secret, because generations keep its values as plain text")
+			}
+
+			return fillName(name, vars, pkgs)
+		})
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", source, err)
+	}
+
+	merged := make([]profile.Setting, len(keys))
+	for i, key := range keys {
+		merged[i] = profile.Setting{Domain: jsonfile.Prefix + target, Key: key.Pointer, Value: key.Fragment}
+	}
+
+	return merged, nil
+}
+
+// fillName returns what {{name}} stands for in a text, which is a package of
+// the list or one of vars.
+func fillName(name string, vars map[string]string, pkgs []profile.Package) (string, error) {
+	if pkgName, isPackage := strings.CutPrefix(name, "pkg."); isPackage {
+		return packageFiles(pkgName, pkgs)
+	}
+
+	value, set := vars[name]
+	if !set {
+		return "", fmt.Errorf("%s is not set in [vars]", name)
+	}
+
+	return value, nil
+}
+
 // resolveFiles turns the [files] of the merged list into the files of a
-// generation that holds pkgs. It changes nothing.
+// generation that holds pkgs, and the settings of its merge entries. It changes
+// nothing.
 func (e env) resolveFiles(
 	listed []listedFile,
 	locations, vars map[string]string,
 	secrets map[string]listedSecret,
 	pkgs []profile.Package,
-) ([]profile.File, error) {
+) ([]profile.File, []profile.Setting, error) {
 	owners := map[string]string{}
 
-	var files []profile.File
+	var (
+		files  []profile.File
+		merges []profile.Setting
+	)
 
 	for _, f := range listed {
 		if !f.file.When.Here() {
@@ -287,11 +332,11 @@ func (e env) resolveFiles(
 
 		path, err := target(f.file.Target, locations, vars)
 		if err != nil {
-			return nil, fmt.Errorf("files.%q: %w", f.file.Target, err)
+			return nil, nil, fmt.Errorf("files.%q: %w", f.file.Target, err)
 		}
 
 		if other, taken := owners[path]; taken {
-			return nil, fmt.Errorf("files.%q and files.%q are both %s", other, f.file.Target, path)
+			return nil, nil, fmt.Errorf("files.%q and files.%q are both %s", other, f.file.Target, path)
 		}
 
 		owners[path] = f.file.Target
@@ -304,14 +349,14 @@ func (e env) resolveFiles(
 
 				for name, value := range f.file.Vars {
 					if _, taken := locations[name]; taken {
-						return nil, fmt.Errorf(
+						return nil, nil, fmt.Errorf(
 							"files.%q: vars.%s has the name of a location, pick another name",
 							f.file.Target, name,
 						)
 					}
 
 					if reservedVar(name) {
-						return nil, fmt.Errorf(
+						return nil, nil, fmt.Errorf(
 							"files.%q: vars.%s starts like {{pkg.<name>}} or {{secret.<name>}}, pick another name",
 							f.file.Target, name,
 						)
@@ -321,9 +366,20 @@ func (e env) resolveFiles(
 				}
 			}
 
+			if f.file.Merge != "" {
+				merged, err := mergeKeys(f, path, entryVars, pkgs)
+				if err != nil {
+					return nil, nil, fmt.Errorf("files.%q: %w", f.file.Target, err)
+				}
+
+				merges = append(merges, merged...)
+
+				continue
+			}
+
 			text, refs, err := content(f, entryVars, secrets, pkgs)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 
 			// A file that holds a secret is for the user alone unless the list says
@@ -349,12 +405,12 @@ func (e env) resolveFiles(
 
 		source, err := linkSource(f, pkgs)
 		if err != nil {
-			return nil, fmt.Errorf("files.%q: %w", f.file.Target, err)
+			return nil, nil, fmt.Errorf("files.%q: %w", f.file.Target, err)
 		}
 
 		info, err := os.Stat(source)
 		if err != nil {
-			return nil, fmt.Errorf(
+			return nil, nil, fmt.Errorf(
 				"files.%q: the link source %s does not exist",
 				f.file.Target,
 				source,
@@ -366,14 +422,14 @@ func (e env) resolveFiles(
 		// Windows copies a linked file, so the generation records which bytes.
 		if runtime.GOOS == "windows" && !info.IsDir() {
 			if linked.Hash, err = expose.FileHash(source); err != nil {
-				return nil, fmt.Errorf("files.%q: %w", f.file.Target, err)
+				return nil, nil, fmt.Errorf("files.%q: %w", f.file.Target, err)
 			}
 		}
 
 		files = append(files, linked)
 	}
 
-	return files, nil
+	return files, merges, nil
 }
 
 // repoTree puts the files of the repo of r at commit in the store and returns

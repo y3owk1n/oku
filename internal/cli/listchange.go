@@ -128,6 +128,7 @@ func repoPaths(l *list.List, dir string) map[string]bool {
 		add(f.Link, false)
 		add(f.Render, false)
 		add(f.Secret, true)
+		add(f.Merge, false)
 	}
 
 	for _, s := range l.Secrets {
