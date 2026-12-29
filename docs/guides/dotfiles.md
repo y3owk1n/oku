@@ -380,7 +380,7 @@ profile now holds 0 packages, 2 files, generation 3, 30ms
 ```
 
 If you replaced oku's link with a file of your own in the meantime, oku leaves
-that file alone. `oku self uninstall` removes every file oku placed.
+that file alone and prints `left <path>, because you replaced it with your own`. `oku self uninstall` removes every file oku placed.
 
 ## Undo a change
 

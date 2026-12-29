@@ -331,10 +331,20 @@ func (e env) describe(cmd *cobra.Command, c change, plan exposePlan) error {
 			}
 		}
 
+		// The user put their own file at these targets, which oku leaves.
+		own := ledger.Replaced()
+
 		for _, item := range ledger.Items {
-			if !expose.Holds(plan.wanted, item) && !replaced[[2]string{string(item.Kind), item.Target}] {
-				all = append(all, wouldChange{Would: "remove", Kind: string(item.Kind), Target: item.Target})
+			if expose.Holds(plan.wanted, item) || replaced[[2]string{string(item.Kind), item.Target}] {
+				continue
 			}
+
+			would := "remove"
+			if item.Kind == "file" && slices.Contains(own, item.Target) {
+				would = "leave"
+			}
+
+			all = append(all, wouldChange{Would: would, Kind: string(item.Kind), Target: item.Target})
 		}
 
 		for _, item := range plan.wanted {
@@ -384,7 +394,7 @@ func (e env) describe(cmd *cobra.Command, c change, plan exposePlan) error {
 		// A file with secrets is removed and written again, and the diff goes with
 		// the write.
 		for i, w := range all {
-			if w.Would != "remove" && (w.Kind == "file" || w.Kind == "secret") {
+			if w.Would != "remove" && w.Would != "leave" && (w.Kind == "file" || w.Kind == "secret") {
 				all[i].Diff = diffs[w.Target]
 				delete(diffs, w.Target)
 			}

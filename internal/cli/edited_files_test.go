@@ -69,6 +69,78 @@ func TestB533ASyncKeepsAFileOrSecretTheUserEdited(t *testing.T) {
 	}
 }
 
+func TestB533AFileThatReplacedALinkStopsAChange(t *testing.T) {
+	entries := map[string][2]string{
+		"text":   {`{ text = "one" }`, `{ text = "two" }`},
+		"render": {`{ render = "./a.tmpl" }`, `{ render = "./b.tmpl" }`},
+		"link":   {`{ link = "./a.tmpl" }`, `{ link = "./b.tmpl" }`},
+	}
+
+	for kind, entry := range entries {
+		t.Run(kind, func(t *testing.T) {
+			m := newMachine(t)
+			must(t, os.MkdirAll(m.config, 0o755))
+			must(t, os.WriteFile(filepath.Join(m.config, "a.tmpl"), []byte("one"), 0o644))
+			must(t, os.WriteFile(filepath.Join(m.config, "b.tmpl"), []byte("two"), 0o644))
+
+			m.writeFilesList(t, "[files]\n\"{{home}}/.conf\" = "+entry[0]+"\n")
+
+			_, err := m.run(t, "", "sync")
+			must(t, err)
+
+			must(t, os.Remove(home(".conf")))
+			must(t, os.WriteFile(home(".conf"), []byte("mine"), 0o644))
+
+			m.writeFilesList(t, "[files]\n\"{{home}}/.conf\" = "+entry[1]+"\n")
+
+			for _, args := range [][]string{{"sync", "--dry-run"}, {"sync"}} {
+				_, err = m.run(t, "", args...)
+				if err == nil || !strings.Contains(err.Error(), ".conf changed since oku wrote it") {
+					t.Fatalf("%v: want a refusal that names the replaced file, got %v", args, err)
+				}
+			}
+
+			if body, _ := os.ReadFile(home(".conf")); string(body) != "mine" {
+				t.Fatalf("the sync changed the user's file to %q", body)
+			}
+
+			if _, err := os.Stat(filepath.Join(m.data, "pending.toml")); err == nil {
+				t.Fatal("the refused sync left a change half done")
+			}
+
+			// Without the user's file oku writes its own again.
+			must(t, os.Remove(home(".conf")))
+
+			_, err = m.run(t, "", "sync")
+			must(t, err)
+
+			if body, _ := os.ReadFile(home(".conf")); string(body) != "two" {
+				t.Fatalf("the sync after the user's file went wrote %q", body)
+			}
+
+			// A file that replaced the link stays when its entry goes.
+			must(t, os.Remove(home(".conf")))
+			must(t, os.WriteFile(home(".conf"), []byte("mine"), 0o644))
+			m.writeFilesList(t, "[files]\n")
+
+			out, err := m.run(t, "", "sync", "--dry-run", "--diff")
+			must(t, err)
+
+			if !strings.Contains(out, "would leave the file "+home(".conf")) {
+				t.Fatalf("the dry run does not say that oku leaves the file:\n%s", out)
+			}
+
+			out, err = m.run(t, "", "sync")
+			must(t, err)
+
+			if body, _ := os.ReadFile(home(".conf")); string(body) != "mine" ||
+				!strings.Contains(out, "left "+home(".conf")) {
+				t.Fatalf("want the user's file kept and named, got %q:\n%s", body, out)
+			}
+		})
+	}
+}
+
 func TestB533ADeletedSecretLeavesNoDecryptedCopy(t *testing.T) {
 	m := newMachine(t)
 	m.encrypt(t, "secrets/id.age", "key", m.ageKey(t, ""))
