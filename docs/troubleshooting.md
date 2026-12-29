@@ -836,11 +836,19 @@ oku: ~/.ssh/allowed_signers changed since oku wrote it, and a sync would overwri
 move the change into its source or into oku.toml, then delete the file
 ```
 
-A `text` or `render` file that you edited in place, or a `secret` whose link
-you replaced with a file of your own, stops `oku sync` and every other change,
-so oku never writes over your edit. Move the change into the list, or into the
-file the entry renders, delete the file, and run the command again. oku then
-writes it from the list.
+Two things stop `oku sync` and every other change, so that oku never writes over
+your edit:
+
+- You edited a `text` or `render` file in place.
+- You, or an app that saves the file, replaced oku's link with a file. This
+  applies to `link`, `text`, `render` and `secret` entries.
+
+Move the change into the list, or into the file that the entry links to or
+renders. Then delete the file and run the command again, and oku writes it from
+the list.
+
+To keep your own file in place of a `link`, `text` or `render` entry, delete the
+entry from the list. oku then leaves the file alone.
 
 ## Windows
 

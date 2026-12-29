@@ -354,10 +354,31 @@ func ActiveExtensions() ([]string, error) {
 	return ids, nil
 }
 
+// Replaced lists the targets where the user put a file or a folder of their own
+// in place of a link that oku made.
+func (l *Ledger) Replaced() []string {
+	var replaced []string
+
+	for _, item := range l.Items {
+		if item.Kind != "file" || item.Hash != "" {
+			continue
+		}
+
+		if info, err := os.Lstat(item.Target); err == nil && !isLink(info) {
+			replaced = append(replaced, item.Target)
+		}
+	}
+
+	return replaced
+}
+
 // Edited lists the targets that oku copied and that no longer hold the bytes it
-// wrote.
-func (l *Ledger) Edited() []string {
-	var edited []string
+// wrote. It adds the replaced links that wanted still has. When a replaced link
+// leaves the list, oku keeps the user's file, so it is no reason to stop.
+func (l *Ledger) Edited(wanted []Item) []string {
+	edited := slices.DeleteFunc(l.Replaced(), func(target string) bool {
+		return !slices.ContainsFunc(wanted, func(want Item) bool { return want.Target == target })
+	})
 
 	for _, item := range l.Items {
 		switch {
@@ -372,6 +393,12 @@ func (l *Ledger) Edited() []string {
 	}
 
 	return edited
+}
+
+// isLink reports whether info describes a symlink or a Windows junction. Go
+// reports a junction as irregular.
+func isLink(info fs.FileInfo) bool {
+	return info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0
 }
 
 // secretEdited reports whether the user replaced the target of a secret, which
@@ -541,8 +568,7 @@ func RemoveFile(item Item) error {
 	}
 
 	if item.Hash == "" {
-		// Go reports a Windows junction as irregular.
-		if info.Mode()&(fs.ModeSymlink|fs.ModeIrregular) == 0 {
+		if !isLink(info) {
 			return nil
 		}
 

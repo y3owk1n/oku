@@ -2028,8 +2028,11 @@ order step in `prd/product.md`.
   stop `oku generations`, and `oku gc` deletes it. A store path that a delete
   left half done is replaced, not used.
 - B533 [12] A change stops and names a `text` or `render` file that the user
-  edited in place, or a `secret` whose link the user replaced, and writes
-  nothing. A file with a writable mode gets its own copy in each generation.
+  edited in place, or a `link`, `text`, `render` or `secret` entry whose link the
+  user replaced with a file of their own, and writes nothing. When a `link`,
+  `text` or `render` entry with a replaced link leaves the list, oku keeps the
+  user's file and says so. A file with a writable mode gets its own copy in each
+  generation.
   The decrypted copy of a secret goes when its target and its entry are gone.
 - B534 [12] A Linux desktop entry runs a program whose store path holds a space
   or another character that the Desktop Entry spec reserves. The step that

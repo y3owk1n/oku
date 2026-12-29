@@ -182,7 +182,7 @@ func (e env) planExposed(
 		return exposePlan{}, err
 	}
 
-	if edited := append(ledger.Edited(), e.editedContent()...); len(edited) > 0 {
+	if edited := append(ledger.Edited(wanted), e.editedContent()...); len(edited) > 0 {
 		return exposePlan{}, fmt.Errorf(
 			"%s changed since oku wrote it, and a sync would overwrite it\n"+
 				"move the change into its source or into oku.toml, then delete the file",
@@ -237,7 +237,7 @@ func (e env) placeExposed(cmd *cobra.Command, opts Options, plan exposePlan) err
 		return err
 	}
 
-	before := slices.Clone(ledger.Items)
+	before, replaced := slices.Clone(ledger.Items), ledger.Replaced()
 
 	handlers, err := e.handlers(cmd.Context(), opts, plan.defs, plan.secrets)
 	if err != nil {
@@ -260,7 +260,10 @@ func (e env) placeExposed(cmd *cobra.Command, opts Options, plan exposePlan) err
 		finished(notice, "set %s again, because it changed outside oku", item.Target)
 	}
 
-	tellExposed(notice, before, ledger.Items, plan.rewritten, e.waiting(cmd.Context(), opts, plan, before))
+	tellExposed(
+		notice, before, ledger.Items, plan.rewritten,
+		e.waiting(cmd.Context(), opts, plan, before), replaced,
+	)
 
 	return nil
 }
@@ -291,8 +294,11 @@ func (e env) waiting(ctx context.Context, opts Options, plan exposePlan, before 
 
 // tellExposed prints one line for each item that the change placed, changed
 // or removed. An item of the same kind and target on both sides with another
-// source, such as a setting with a new value, is a change.
-func tellExposed(notice io.Writer, before, after []expose.Item, rewritten, waiting []string) {
+// source, such as a setting with a new value, is a change. replaced are the
+// targets where the user put a file of their own, which oku leaves.
+func tellExposed(
+	notice io.Writer, before, after []expose.Item, rewritten, waiting, replaced []string,
+) {
 	done := func(format string, args ...any) { finished(notice, format, args...) }
 	gone := func(format string, args ...any) { removed(notice, format, args...) }
 
@@ -314,6 +320,8 @@ func tellExposed(notice io.Writer, before, after []expose.Item, rewritten, waiti
 			done("restored %s", item.Target)
 		case item.Kind == "setting":
 			gone("unset %s", item.Target)
+		case item.Kind == "file" && slices.Contains(replaced, item.Target):
+			done("left %s, because you replaced it with your own", item.Target)
 		case item.Kind == "file":
 			gone("removed %s", item.Target)
 		case item.Kind != "service":
