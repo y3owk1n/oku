@@ -1,0 +1,4 @@
+interface:
+  display_name: "Add an oku key"
+  short_description: "Add a key to oku.toml, config.toml or the manifest"
+  default_prompt: "Use $oku-add-config-key to add this key in the parser, the schema, the docs and the tests."

@@ -52,6 +52,7 @@ Pick the task you have.
 
 | Guide | What you end up with |
 |---|---|
+| [Use oku with a coding agent](guides/coding-agents.md) | An agent that edits your list, writes manifests and fixes problems |
 | [Coming from another tool](guides/coming-from.md) | Your Homebrew, chezmoi, nix-darwin or mise setup in oku terms |
 | [Windows](guides/windows.md) | What works differently on Windows |
 | [Troubleshooting](troubleshooting.md) | What to do when oku stops or a program does not run |

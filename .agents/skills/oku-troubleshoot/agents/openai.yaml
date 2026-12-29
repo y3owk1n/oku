@@ -1,0 +1,4 @@
+interface:
+  display_name: "Troubleshoot oku"
+  short_description: "Find out why oku or an installed program fails"
+  default_prompt: "Use $oku-troubleshoot to find out why oku fails here and fix it."

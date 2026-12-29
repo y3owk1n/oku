@@ -1,0 +1,4 @@
+interface:
+  display_name: "Create an oku PR"
+  short_description: "Commit and open a pull request in the oku repo"
+  default_prompt: "Use $oku-create-pr to run the checks, commit this work and open a pull request."
