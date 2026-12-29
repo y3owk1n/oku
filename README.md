@@ -73,12 +73,13 @@ More clips, one for each row of [What it does](#what-it-does), are in [Demos](do
 
 Tools like Nix with home-manager and nix-darwin can describe a whole machine in a file and roll it back. They ask you to learn a language, take over `/nix`, and draw from one central package set. Dotfile managers cover the home directory and nothing else. oku keeps the store, the lock and rollback, and leaves out the language, the package set and root.
 
-- **One list, one lock, one rollback.** Packages, home files, secrets and settings change together. Every change is a generation. `oku rollback` reverts all of it, with no download.
+- **One list, one lock, one rollback.** Packages, home files, secrets and settings change together. Each change makes a generation, and `oku rollback` returns to an earlier one with no download.
 - **Same input, same machine.** `oku.lock` pins the commit, the manifest hash and every download's sha256. Two machines with the same two files get the same store paths.
 - **One list for every OS.** `include` and per-platform `when` let one list describe a Mac laptop, a Linux server and a Windows desktop. oku skips the tables of another OS.
-- **No registry.** A package is a TOML manifest in the author's repo, a URL, a local file, a repo with no manifest at all, or a package of npm, PyPI, Go or crates.io. oku also reads the recipes of Homebrew casks, Scoop, winget and the aqua registry. It translates each into a manifest of its own, which downloads from the vendor and follows the vendor's versions. oku never runs brew, scoop, winget or aqua, and ships no package list of its own.
-- **Checked downloads.** oku checks each download against a sha256 from the manifest, from upstream's checksum file, or from GitHub, npm or crates.io, and pins it in the lock with what it was checked against. A manifest can also ask for a minisign signature, or a Sigstore signature or GitHub attestation by the workflow that builds the releases.
-- **Stops when a source changes.** oku checks each answer from a forge, a registry or a recipe for what it needs, and asks sources that version their format for one version. A source that changed makes `add` and `update` fail with its name, and `oku sync` still installs what the lock pins.
+- **No registry.** oku ships no package list. A package comes from a repo, a URL, a local file, or npm, PyPI, Go or crates.io. Many repos need no manifest.
+- **Recipes without their tools.** oku translates the recipes of Homebrew casks, Scoop, winget and the aqua registry into its own manifests. Those download from the vendor and follow the vendor's versions. oku never runs brew, scoop, winget or aqua.
+- **Checked downloads.** oku checks each download against a sha256 from the manifest, from upstream's checksum file, or from GitHub, npm or crates.io. The lock pins the sha256 and says what oku checked it against. A manifest can also require a minisign signature, or a Sigstore signature or GitHub attestation by the workflow that builds the releases.
+- **Stops when a source changes.** When a forge, a registry or a recipe answers in a format that oku does not know, `add` and `update` fail and name the source. `oku sync` still installs what the lock pins.
 - **TOML, not a language.** A manifest has a fixed set of keys and seven build step types. `oku manifest lint` checks all of it.
 - **No root.** Everything lives in a private store under your home. `oku self uninstall` removes every file oku wrote.
 - **All or nothing.** `add`, `remove`, `sync`, `update` and `rollback` check everything before the first step and undo a change that fails partway.
@@ -108,7 +109,7 @@ git clone https://github.com/y3owk1n/oku && cd oku
 CGO_ENABLED=0 go build -o oku ./cmd/oku
 ```
 
-You need Go 1.27.0 or newer.
+You need Go 1.27.3 or newer.
 
 </details>
 
@@ -139,6 +140,7 @@ oku doctor                     # checks PATH, the shell line, the sandbox and th
 | Follow a vendor's own update feed, download page or redirect | `from = "sparkle"`, `"page"` or `"redirect"` | [Manifest reference](docs/reference/manifest.md#version) |
 | Set up every machine from one repo | a git clone at `~/.config/oku` and `oku sync` | [New machine](docs/guides/new-machine.md) |
 | Place dotfiles and templates | `[files]` and `[vars]` | [Dotfiles](docs/guides/dotfiles.md) |
+| Set single keys of a JSON file that an app also writes | `merge` in `[files]` | [Dotfiles](docs/guides/dotfiles.md#share-a-json-file-with-an-app) |
 | Keep SSH keys and tokens in the repo, encrypted | `[secrets]` with sops and age | [Secrets](docs/guides/secrets.md) |
 | Set macOS defaults, Windows registry values or GNOME settings | `[defaults]`, `[registry]`, `[dconf]` | [OS settings](docs/guides/os-settings.md) |
 | Run a daemon at login, or a job on a schedule | `service = true` | [Services](docs/guides/services.md) |
@@ -146,6 +148,7 @@ oku doctor                     # checks PATH, the shell line, the sandbox and th
 | Use the same tools in CI | `uses: y3owk1n/oku@main` | [CI](docs/guides/ci.md) |
 | Say what a machine needs that oku does not install, such as Xcode tools or a distro library | `[host]` | [New machine](docs/guides/new-machine.md#name-what-the-machine-must-have) |
 | Undo a change | `oku rollback` | [Undo and clean up](docs/guides/undo-and-clean-up.md) |
+| Let a coding agent edit your list, write manifests and fix problems | skills for the agent | [Coding agents](docs/guides/coding-agents.md) |
 
 Every change is a generation that covers packages, files and settings together. `oku generations` lists them, and `oku rollback` switches back without downloading anything.
 
@@ -199,18 +202,33 @@ oku covers what a package manager, a dotfile manager and a settings script do se
 
 | Setup | Tools from | Home files | Secrets | OS settings | Lock with hashes | Rollback | Root | You write |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| **oku** | Any repo, URL or file, npm, PyPI, Go and crates.io packages, and Homebrew cask, Scoop, winget and aqua recipes, translated. No registry of its own | Links, text, templates | sops and age files | macOS defaults, Windows registry, dconf | Always, every download | Packages, files and settings, in one generation | Only to [install for every user](docs/guides/system-wide.md) | TOML, or nothing |
+| **oku** | Any repo, URL or file, npm, PyPI, Go and crates.io packages, and Homebrew cask, Scoop, winget and aqua recipes, translated. No registry of its own | Links, text, templates, single keys of a JSON file | sops and age files | macOS defaults, Windows registry, dconf | Always, every download | Packages, files and settings, in one generation | Only to [install for every user](docs/guides/system-wide.md) | TOML, or nothing |
 | [Nix](https://nixos.org) + [home-manager](https://github.com/nix-community/home-manager) + [nix-darwin](https://github.com/nix-darwin/nix-darwin) | nixpkgs, plus flakes | Yes | Separate projects, sops-nix or agenix | macOS defaults, dconf | `flake.lock` pins inputs, nixpkgs pins each source | Per tool, each with its own generations | To create `/nix`, and for every nix-darwin switch | The Nix language |
 | [Homebrew](https://brew.sh) + [chezmoi](https://www.chezmoi.io) | homebrew-core, plus taps | Files, links, templates | Password managers, age, gpg | Scripts you write | No. A Brewfile pins nothing | No. Revert the source in git and apply again | Homebrew, to install on macOS | Ruby, Go templates, shell |
 | [mise](https://mise.jdx.dev) | A registry, backends such as `github:owner/repo`, and OS packages through apt, brew, winget and others | Links, copies, templates, tracked files, line edits | Environment variables from fnox, sops or age. Templates can write them to files, and age encrypts tracked files | macOS defaults | Optional, `mise.lock`. It pins checksums for downloads, only versions for some backends, and nothing for OS packages | Files only, from a git history. Tools and packages stay as they are | For OS packages, system files and system services | TOML |
 
-oku fits if you want a machine you can rebuild and roll back without learning Nix, or you ship software and do not want to maintain it in several registries. It does not fit if you need what nixpkgs or Homebrew's formulae build from source. oku translates Homebrew casks, Scoop, winget and the aqua registry, and refuses a recipe that runs an installer or a script to make its files. It covers the per-user part of what home-manager and nix-darwin do, and nothing that needs root. mise covers dotfiles, macOS defaults and OS packages too, and it has tasks, and env vars from scripts, that oku does not. oku differs from it in six ways. One generation covers the whole machine. A change that fails partway undoes itself. The lock pins every download, where mise's lock is optional. Per-user settings work on Windows and Linux too. oku unpacks installers and never runs them. Source builds run in a sandbox.
+oku fits if you want a machine you can rebuild and roll back without learning Nix. It also fits if you ship software and do not want to maintain it in several registries.
+
+oku does not fit in these cases:
+
+- You need what nixpkgs or Homebrew's formulae build from source.
+- You need an app whose recipe runs an installer or a script to make its files. oku refuses such a recipe.
+- You need the parts of nix-darwin that change the system as root. oku covers the per-user part.
+
+mise also covers dotfiles, macOS defaults and OS packages. It has tasks and env vars from scripts, which oku does not have. oku differs from mise in these ways:
+
+- One generation covers the whole machine.
+- A change that fails partway undoes itself.
+- The lock pins every download. mise's lock is optional.
+- Per-user settings work on Windows and Linux too.
+- oku unpacks installers and never runs them.
+- Source builds run in a sandbox.
 
 ---
 
 ## Documentation
 
-[Getting started](docs/getting-started.md) · [Demos](docs/demos/README.md) · [How oku works](docs/how-oku-works.md) · [All guides](docs/README.md#guides) · [Commands](docs/reference/commands.md) · [Troubleshooting](docs/troubleshooting.md) · [Coming from another tool](docs/guides/coming-from.md)
+[Getting started](docs/getting-started.md) · [Demos](docs/demos/README.md) · [How oku works](docs/how-oku-works.md) · [All guides](docs/README.md#guides) · [Coding agents](docs/guides/coding-agents.md) · [Commands](docs/reference/commands.md) · [Troubleshooting](docs/troubleshooting.md) · [Coming from another tool](docs/guides/coming-from.md)
 
 ## Contributing
 

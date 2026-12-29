@@ -5,7 +5,7 @@ with the scripts in [Getting started](docs/getting-started.md).
 
 ## Build from source
 
-oku needs Go 1.27.0 or newer, as `go.mod` says. The repo's own `oku.toml`
+oku needs Go 1.27.3 or newer, as `go.mod` says. The repo's own `oku.toml`
 pins the tools of the project: go, golangci-lint, gofumpt, golines, just and
 the editor tools. With oku installed, get them from the lock:
 
@@ -43,14 +43,15 @@ Run these before you open a pull request. CI runs the same checks.
 | `just lint` | `golangci-lint run`, with the settings in `.golangci.yml`. |
 | `just fmt` | `gofumpt -w .` and `golines -w .`. |
 
-CI in `.github/workflows/ci.yml` runs `go vet ./...` and the tests as `just test`
-does on ubuntu, macOS and Windows runners, lints once per `GOOS` on Linux, runs
-`live-linux.sh` on ubuntu and `live-host.sh` in Fedora and Arch containers, and
-tests the GitHub action. It runs on each pull request, and again on `main` after
-a merge, since a pull request can merge before its macOS jobs get a runner. The
-release pull request only bumps the version and the changelog, so it skips every
-job. CI installs its tools with the `oku` action from `oku.lock`, with the
-nightly oku, so a broken commit cannot break the tools that test it.
+CI in `.github/workflows/ci.yml` runs `go vet ./...` and the tests, as
+`just test` does, on ubuntu, macOS and Windows runners. It lints once per `GOOS`
+on Linux and tests the GitHub action. It also runs `live-linux.sh` on ubuntu,
+and `live-host.sh` in Fedora and Arch containers. It runs on each pull request,
+and again on `main` after a merge, since a pull request can merge before its
+macOS jobs get a runner. The release pull request only bumps the version and the
+changelog, so it skips every job. CI installs its tools with the `oku` action
+from `oku.lock`, with the nightly oku, so a broken commit cannot break the tools
+that test it.
 
 `.github/workflows/vuln.yml` runs `govulncheck` on each pull request and every
 Monday, since a new advisory can appear without a change to oku. It fails when
@@ -180,8 +181,8 @@ This section is for the maintainer.
 3. Merging that pull request makes the tag `v<version>` and the GitHub
    release.
 4. The same workflow run then calls `publish-artifacts.yml`. It builds a static
-   binary for linux, darwin and windows on amd64 and arm64, writes
-   `checksums.txt`, signs every file with minisign with the trusted comment
+   binary for linux, darwin and windows on amd64 and arm64, and writes
+   `checksums.txt`. It signs every file with minisign, with the trusted comment
    `oku <tag>`, and uploads them to the release.
 
 `.release-please-manifest.json` holds the last released version and started at
