@@ -139,10 +139,10 @@ from any machine.
   `sha256_url`. With neither it downloads the file, hashes it and says so, see
   [trust on first use](security.md#trust-on-first-use). It never unpacks or
   runs a download for another platform.
-- A platform that the manifest builds from source, or every platform of a
-  package with `from_source = true`, gets `strategy = 'build'`,
-  the source archive with its `sha256`, and `impure` when a `run` step for
-  that platform uses the network. oku builds nothing for it.
+- A platform that the manifest builds from source gets `strategy = 'build'` and
+  the source archive with its `sha256`. So does every platform of a package with
+  `from_source = true`. The entry also gets `impure` when a `run` step for that
+  platform uses the network. oku builds nothing for it.
 - oku pins build deps for the platforms that build the package, and only
   those. A machine that downloads the package still pins them for a platform
   that builds it, so every machine writes the same lock.

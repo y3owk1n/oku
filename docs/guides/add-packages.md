@@ -1,7 +1,8 @@
 # Add, update and remove packages
 
 This guide gets you from a repo, a URL or a file to a program on your `PATH`,
-pinned in `oku.lock`, and shows how to move it forward or take it out again.
+pinned in `oku.lock`. It then shows how to update the program and how to remove
+it.
 
 Every command here edits two files in `~/.config/oku/`. `oku.toml` is your
 [list](../how-oku-works.md#list), and `oku.lock` is the [lock](../how-oku-works.md#lock)
@@ -281,8 +282,8 @@ oku add aqua:cli/cli
 oku reads the registry only for an `aqua:` ref. A `github:` ref always infers
 from the release.
 
-How each part of a recipe translates is in the
-[manifest reference](../reference/manifest.md#recipes-of-other-package-managers).
+[Recipes of other package managers](../reference/inference.md#recipes-of-other-package-managers)
+says how each part of a recipe translates.
 
 ## Pick a version
 
@@ -383,14 +384,15 @@ name. An asset that is another build of the same program, such as
 `oku add github:cymian/mouseless --asset '*-portable*'` adds `mouseless`.
 
 When an install from an inferred manifest fails, the error names the file oku
-chose, lists the other files that fit your machine, and gives the
-`oku add --asset` command that picks one. [Troubleshooting](../troubleshooting.md#oku-picked-the-wrong-file-of-a-release)
+chose and lists the other files that fit your machine. It also gives the
+`oku add --asset` command that picks one.
+[Troubleshooting](../troubleshooting.md#oku-picked-the-wrong-file-of-a-release)
 has the messages.
 
-When neither flag fixes it, write a manifest yourself. `oku manifest init
---from owner/repo` writes the inferred one to `oku.pkg.toml` as a start, see
-[Publish a manifest](publish-a-manifest.md). The
-[manifest reference](../reference/manifest.md) lists the inference rules.
+When neither flag fixes it, write a manifest yourself.
+`oku manifest init --from owner/repo` writes the inferred one to `oku.pkg.toml`
+as a start, see [Publish a manifest](publish-a-manifest.md).
+[Inferred manifests](../reference/inference.md) lists the inference rules.
 
 Inference also names the package after the repo, so `github:cli/cli` installs
 a package called `cli` whose program is `gh`. It writes programs, apps and

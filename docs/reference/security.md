@@ -79,8 +79,8 @@ feed's `pubDate` is what its publisher writes, and oku cannot check it.
 
 `git-tags`, `page` and `redirect` give no time, and neither does a Sparkle item
 without a `pubDate`. When each artifact finds its own version, as in a
-translated cask, oku asks for each platform's new version, and names a platform
-other than this machine's, as in `tool 2.0.0 for linux-arm64`. `[lock]`
+translated cask, oku asks about the new version of each platform. It names a
+platform other than this machine's, as in `tool 2.0.0 for linux-arm64`. `[lock]`
 `unknown_release_age` in `oku.toml` says what oku does with a new version from
 such a source:
 
@@ -91,8 +91,8 @@ such a source:
 | `"allow"` | oku takes the version and says that it could not check it. |
 
 - When oku does not take a new version of a package that `oku.lock` holds, the
-  package stays at its locked version, oku says so, and the rest of the
-  command goes on.
+  package stays at its locked version. oku says so, and the rest of the command
+  goes on.
 - For a package that is new to the lock there is nothing to keep, so the
   command stops and says how to go on.
 - `--accept-unknown-age` on `add`, `update`, `sync`, `oku shell`, `oku run` or
@@ -102,9 +102,9 @@ such a source:
 - A version you name exactly and a version `oku.lock` pins are never asked
   about, and neither are a moving tag and a `git-branch`.
 
-The packages that an `npm:` or `pypi:` build installs with it come from before
-that version was published, and a `go:` or `cargo:` build takes the versions
-its own lock file names. So the age of the version you add covers them too.
+An `npm:` or `pypi:` build takes its dependencies as they were when that version
+was published. A `go:` or `cargo:` build takes the versions that its own lock
+file names. So the age of the version you add covers them too.
 
 ## Malicious packages
 
@@ -182,7 +182,7 @@ run the command with --accept-unverified, or ask the developer to publish a chec
 ```
 
 - When oku does not trust the new version of a package that `oku.lock` holds,
-  the package stays at its locked version, oku says so, and the rest of the
+  the package stays at its locked version. oku says so, and the rest of the
   command goes on. A package that is new to the lock stops the command.
 - `--accept-unverified` on `add`, `update`, `sync`, `shell`, `run` or
   `manifest test` trusts
@@ -230,15 +230,15 @@ infers again.
 A manifest inferred from a URL of the download has no checksum to read, so oku
 always trusts that download on first use.
 
-An inferred manifest keeps the Sigstore signatures, GitHub attestations and
-SLSA provenance that the release holds, when their certificate names a run
-for the repo itself, see
-[How inference finds signatures](manifest.md#how-inference-finds-signatures).
-Without those, it keeps a cosign key that the release holds, when the key
-signed the checksum file or the asset. oku takes the workflow or the key from
-the first release you add, and `oku.lock` pins it. The key comes from the same
-release as the files, so the first install trusts it as a first use. After
-that, a changed key stops `oku update` until `--accept-key`.
+An inferred manifest keeps the Sigstore signatures, GitHub attestations and SLSA
+provenance that the release holds, when their certificate names a run for the
+repo itself. See
+[How inference finds signatures](inference.md#how-inference-finds-signatures).
+Without those, it keeps a cosign key that the release holds, when the key signed
+the checksum file or the asset. oku takes the workflow or the key from the first
+release you add, and `oku.lock` pins it. The key comes from the same release as
+the files, so the first install trusts it as a first use. After that, a changed
+key stops `oku update` until `--accept-key`.
 
 ## Tokens
 
@@ -270,13 +270,12 @@ The variables and their hosts are in [tokens per host](refs.md#tokens-per-host).
 - A manifest or a list from another machine may not name a path or a
   `git+file://` repo as a dep, a package or an include.
 - A URL of this machine, such as `http://127.0.0.1:8080` or `localhost`, works
-  in a manifest on this machine and in one served from this machine. A
-  manifest from anywhere else that names one in a download, in a `page`,
-  `redirect` or `sparkle` version source, or as a git repo fails before a
-  download. Such a
-  manifest could otherwise make oku send requests to a service on your
-  machine, and a version read from that service could carry part of its
-  answer to another host.
+  in a manifest on this machine and in one served from this machine. A manifest
+  from anywhere else that names one in a download, in a `page`, `redirect` or
+  `sparkle` version source, or as a git repo fails before a download. Such a
+  manifest could otherwise make oku send requests to a service on your machine.
+  A version read from that service could then carry part of its answer to
+  another host.
 - oku runs git in the root folder, not in your current folder. The config of a
   repo can name a program for git to run, so git does not read the config of the
   repo you are in. It reads your global git config.
@@ -317,13 +316,12 @@ allow = ['github.com', 'api.github.com', '*.githubusercontent.com', 'git.corp.ex
 ```
 
 A release file on GitHub redirects to `release-assets.githubusercontent.com`,
-and a manifest to `raw.githubusercontent.com`, so an allow list for GitHub
-names both. A manifest with [Sigstore signatures](#sigstore-signatures-of-a-manifest)
-also needs `tuf-repo-cdn.sigstore.dev`, where oku reads Sigstore's trust root,
-`tuf-repo.github.com` for the attestations of a private repo,
-`rekor.sigstore.dev` for a cosign signature or a provenance envelope without
-a bundle, and with
-attestations the host where GitHub stores large ones. A new version of an
+and a manifest to `raw.githubusercontent.com`, so an allow list for GitHub names
+both. A manifest with [Sigstore signatures](#sigstore-signatures-of-a-manifest)
+also needs `tuf-repo-cdn.sigstore.dev`, where oku reads Sigstore's trust root.
+The attestations of a private repo need `tuf-repo.github.com`. A cosign
+signature or a provenance envelope without a bundle needs `rekor.sigstore.dev`.
+Large attestations need the host where GitHub stores them. A new version of an
 npm, PyPI, crates.io or Go package needs `api.osv.dev`, see
 [Malicious packages](#malicious-packages). oku refuses a host and names it:
 
@@ -534,13 +532,13 @@ tree 2.3.2 builds from source and runs these commands on your machine:
   asks `run it?`, and `oku.lock` records `commands = true`.
 - A step marked `(wants network)` in the prompt gets the network.
 - oku prints a control character in the text of a package, a list or `oku.lock`
-  as `\x1b` and the like, in its prompts, tables, progress lines, warnings and
-  errors, and in the hint of the shell hook. It prints a newline in a name as `\n`.
-  It also prints a character with no width as `\u200b` and the like, and a
-  character that changes the direction of the text.
+  as an escape such as `\x1b`. It does so in its prompts, tables, progress
+  lines, warnings and errors, and in the hint of the shell hook. It prints a
+  newline in a name as `\n`. It also prints a character with no width as
+  `\u200b` and the like, and a character that changes the direction of the text.
   A manifest cannot hide part of a command it asks you to approve, move the
-  cursor over the prompt, or write to your terminal's clipboard. oku prints
-  the exact text in output that a program reads, such as `--json` and `oku env`.
+  cursor over the prompt, or write to your terminal's clipboard. oku prints the
+  exact text in output that a program reads, such as `--json` and `oku env`.
 - A package from a trusted cache needs no approval for its commands, because
   oku runs none of them. It still asks for its `[env]`.
 
@@ -565,11 +563,11 @@ approve commands you have not read.
 ## Signing keys of a manifest
 
 A manifest can name its developer's minisign public key as `signing_key`. oku
-then downloads `<artifact url>.minisig` and installs the artifact only when
-that key signed it, and when the signed comment names that file as
-`file:<name>`, which `minisign -S` writes, or holds the version, as in
-`tool 1.2.3`. The key signs every release, so without that check an older
-signed file served at the new version's URL would pass.
+then downloads `<artifact url>.minisig` and installs the artifact only when that
+key signed it. The signed comment must also name that file as `file:<name>`,
+which `minisign -S` writes, or hold the version, as in `tool 1.2.3`. The key
+signs every release, so without that check an older signed file served at the
+new version's URL would pass.
 
 `file:<name>` ties the signature to a version only when the file name holds
 the version, as `tool-1.2.3.tar.gz` does. For a name such as
@@ -670,9 +668,9 @@ bar = { ref = "github:acme/bar", signer_workflow = "acme/bar/.github/workflows/r
 Then run `oku sync`. oku checks the first download against your pin, so
 nothing is trusted on first use.
 
-- A minisign `signing_key` applies to the manifest whether it names a key or
-  not, so oku checks the `.minisig` files of a release even when its manifest
-  says nothing of them. A manifest that names another key fails:
+- A minisign `signing_key` applies whether the manifest names a key or not. oku
+  therefore checks the `.minisig` files of a release even when its manifest does
+  not mention them. A manifest that names another key fails:
 
   ```
   oku: foo: oku.toml pins the signing key RWTr8ko..., and the manifest names RWSwtYz...
@@ -842,7 +840,7 @@ An installed oku trusts exactly one key, the one built into it.
 
 - A planned change ships one release signed by the old key whose binary trusts
   the new key. Update to that release before a later one exists. An oku older
-  than it cannot update once a later release exists, and fails with
+  than it cannot update once a later release exists. It fails with
   `is not signed by <old key>` and a line that says to run the install script
   again. Run it, and it puts the newest binary in place.
 - After a leak, no handover release exists. `oku self update` refuses every

@@ -95,10 +95,10 @@ A manifest either fixes one version with `value` or discovers versions with
 `from`. Discovery suits a published manifest, because a new release needs no
 manifest change.
 
-A version is part of the name of the package's directory in the store, so oku
-refuses one that holds `/`, `\` or a control character such as a newline, or
-that is longer than 128 bytes. That holds for `value`, for a version any source
-finds, for a version a recipe pins, and for a version in `oku.lock`.
+A version is part of the name of the package's directory in the store. oku
+therefore refuses one that is longer than 128 bytes, or that holds `/`, `\` or a
+control character such as a newline. That holds for `value`, for a version any
+source finds, for a version a recipe pins, and for a version in `oku.lock`.
 
 | Key | Required | Meaning |
 |---|---|---|
@@ -336,9 +336,10 @@ join = "+"
   a number with all its digits, so `20240115` stays `20240115`.
 - With `regex`, the values, one per line, are the text that `regex` reads, as
   in `regex = '^(\S+)\n.*/production/([0-9a-f]+)/'` over a version and a URL.
-- A property list's dict is read as keys, an array as a list, and a string,
-  an integer or a date as its text, so `json = ["version", "build"]` reads
+- oku reads a property list's dict as keys, an array as a list, and a string, an
+  integer or a date as its text. `json = ["version", "build"]` therefore reads
   `<key>build</key><integer>2349</integer>` too.
+
 ### Follow a Sparkle feed
 
 Many macOS apps announce updates in a Sparkle feed, an XML file that lists
@@ -501,9 +502,9 @@ oku recognises a download by its content, not by its file name.
   `usr/bin/fdfind -> /usr/bin/fd`, names a file of the package and becomes a
   relative link. In a `.pkg` oku does the same for a path under the folder that
   the package installs to.
-- From a `.dmg` oku leaves out the hidden Finder files, any link that points
-  out of the image, such as the shortcut to `/Applications`, and anything that
-  is not a file, folder or link, such as a FIFO.
+- From a `.dmg` oku leaves out the hidden Finder files and any link that points
+  out of the image, such as the shortcut to `/Applications`. It also leaves out
+  anything that is not a file, folder or link, such as a FIFO.
 - oku unpacks installers and never runs them. It never executes a `.deb`'s
   maintainer scripts, an `.rpm`'s scriptlets, a `.pkg`'s install scripts or an
   `.msi`'s install sequence. A package that depends on its post-install script
@@ -1326,8 +1327,8 @@ A build dep is only there for the build. A program that loads a build dep's
 shared library at runtime needs that dep in `runtime.deps` too. Otherwise
 `oku gc` removes the library and the program stops working, and on another
 machine it never works. After a build, oku reads each Mach-O or ELF file in
-`bin` and `lib` of the result and warns once per store package when a file loads
-a dep that `runtime.deps` does not name:
+`bin` and `lib` of the result. When a file loads a dep that `runtime.deps` does
+not name, oku warns once per store package:
 
 ```
 app: bin/app loads greet, which is not in runtime.deps, so it breaks after `oku gc` or on another machine
@@ -1435,8 +1436,8 @@ scripts = ["opencode-darwin-arm64"]
 - A name must be the package itself or one of its dependencies as the registry
   lists them, and the build fails on any other.
 - The approval prompt names the packages whose scripts run.
-- The digest in `oku.lock` covers the install and not what a script downloads,
-  so oku marks the build impure, as it does for a `run` step with
+- The digest in `oku.lock` covers the install and not what a script downloads.
+  oku therefore marks the build impure, as it does for a `run` step with
   `network = true`, and never pushes it to a build cache.
 
 #### pip with package
@@ -1460,9 +1461,10 @@ vendor = "pip"
 package = "black"
 ```
 
-- oku runs `uv pip install --target {{prefix}}/lib/python --exclude-newer <time>`,
-  where the time is one second after the version's last file was uploaded, so uv
-  picks each dependency as it was then.
+- oku runs
+  `uv pip install --target {{prefix}}/lib/python --exclude-newer <time>`. The
+  time is one second after the version's last file was uploaded, so uv picks
+  each dependency as it was then.
 - oku hashes `{{prefix}}/lib/python` without the programs that uv writes,
   because those name the python by its path on this machine.
 - Then it writes `{{prefix}}/bin/<name>` for each console script of the package,
@@ -1563,9 +1565,9 @@ when = { os = "linux" }
   according to `restart`.
 - What it prints goes to a log file on macOS and to the user journal on Linux.
 - A service manager starts a program with a bare `PATH`. On macOS and Linux a
-  service of the user gets the `bin` of the global profile in front of it, so a
-  program such as a hotkey daemon can call other installed programs by name. A
-  `PATH` in `env` replaces that. A service in
+  service of the user gets the `bin` of the global profile in front of it. A
+  program such as a hotkey daemon can then call other installed programs by
+  name. A `PATH` in `env` replaces that. A service in
   [system scope](../how-oku-works.md#system-scope) keeps the bare `PATH`.
 - Installing a package never starts its service. The user turns it on with
   `service = true` in their list.
@@ -1683,431 +1685,9 @@ url = "https://github.com/sharkdp/fd/releases/download/{{tag}}/fd-{{tag}}-aarch6
 
 ## Inferred manifests
 
-An [inferred manifest](../how-oku-works.md#inferred-manifest) is one that oku
-writes itself. `oku add github:owner/repo` on a repo with no `oku.pkg.toml`
-writes a manifest from the repo's newest release and installs from it.
-`--verbose` prints it. To get it as a file you can edit and commit:
-
-```
-$ oku manifest init --from owner/repo
-✓ wrote oku.pkg.toml
-```
-
-| Ref | Inferred `version.from` |
-|---|---|
-| `github:` | `github-releases` |
-| `codeberg:`, `gitea:` | `gitea-releases` |
-| `gitlab:` | `gitlab-releases`. Its assets are the links of the release, not the source archives GitLab adds. |
-| `npm:`, `pypi:`, `go:`, `cargo:` | `npm`, `pypi`, `go`, `crates`, see [Registry packages](#registry-packages) |
-| `cask:`, `scoop:` | the recipe's own rule, see [Recipes of other package managers](#recipes-of-other-package-managers) |
-| `aqua:` | `github-releases` of the repo, see [Recipes of other package managers](#recipes-of-other-package-managers) |
-| `winget:` | `github-releases` for a download from GitHub releases, else a fixed `value` |
-| a URL of a download | a fixed `value`, see [A URL of the download](#a-url-of-the-download) |
-
-With `@version` oku reads that version's release. It tries the tag `version`,
-then `v<version>`. With any other tag prefix it reads the newest release.
-
-In each URL, oku writes the release's tag as `{{tag}}` and its version as
-`{{version}}`, so the manifest follows later releases. GitHub's URLs write the
-`+` of a tag such as `v1.37.1+k3s1` as `%2B`, and oku turns that form into
-`{{tag}}` too. A version that is one number, such as `2`, stays as written when
-a letter comes before it, so the repo name `tool2` keeps its `2`.
-
-The lock pins an inferred manifest like any other. `oku.lock` stores its full text,
-so `oku sync` on another machine installs from the same text and does not infer
-again. `oku update` infers again.
-
-### How inference picks an asset
-
-- It matches asset names to platforms by the words in them, listed in the table
-  below. On macOS an asset for your arch comes before a universal one. `gnu`
-  names a libc on Linux only, so `x86_64-pc-windows-gnu` is a Windows asset.
-- On Linux it writes the glibc build first and the musl build second with no
-  `libc` in its `match`, so glibc machines with no build of their own use the
-  musl build. When an arch has a musl build and an archive or binary that names
-  no libc, as `bun-linux-x64.zip` beside `bun-linux-x64-musl.zip`, the one that
-  names none is the glibc build.
-- An asset that names an arch oku has no platform for, such as `ppc64le`,
-  `s390x`, `armv6` or `i586`, fits no platform. Neither does an Android build.
-- It takes tar archives in any compression oku knows, zip and 7z archives,
-  single binaries, compressed or not, and the installers oku
-  [unpacks](#downloads-oku-can-unpack): `.deb`, `.rpm`, `.msi`, `.dmg`, `.pkg`
-  and AppImage. It skips editor extensions (`.vsix`) and hash files such as
-  `.sha1`, `.shasum`, `.md5sum` and `.sha512sum`.
-- An installer's format names its OS, so `Tool1.2.dmg` is a macOS asset with no
-  OS word, and `tool-aarch64.AppImage` is a Linux one. A `.exe` with no OS word
-  is a Windows asset, as `sops-v3.9.0.amd64.exe`, unless a desktop word such as
-  `gui`, `setup` or `installer` marks it as an app or an installer, which then
-  fits no platform.
-- An asset that names its OS and no arch fits amd64 and arm64 on macOS, where
-  such a build is universal, and amd64 elsewhere. An installer that names no
-  arch fits amd64 and arm64 of its OS.
-- oku can open a `.dmg` or `.pkg` on macOS and an `.msi` on Windows only, so run
-  inference for those on that OS. oku does not run Windows setup programs, the
-  Inno Setup and NSIS `.exe` files. A platform whose asset is one gets no
-  artifact. oku cannot tell a setup program by its name, so `oku add` leaves
-  out a `.exe` with no OS word that it did not open.
-
-With several candidates for one platform, it prefers, in order:
-
-1. An asset named after the repo over one of another program in the same
-   release, so `atuin-x86_64-apple-darwin.tar.gz` over
-   `atuin-server-x86_64-apple-darwin.tar.gz`, and `kitty-0.49.1.dmg` over
-   `kitten-darwin-arm64`, in any format and for any arch.
-2. A build for the arch over a universal one.
-3. A command line build over a desktop app, which is an asset with `desktop`,
-   `app`, `gui`, `installer`, `setup` or `.app.` in its name.
-4. A plain build over a variant. A variant's name adds a word to the program,
-   the version and the platform, as `baseline` does in
-   `bun-linux-x64-baseline.zip`. So `cosign-linux-amd64` wins over
-   `cosign-linux-pivkey-pkcs11key-amd64`.
-5. On Windows, an `msvc` build over a `gnu` one, so
-   `fd-v10.5.0-x86_64-pc-windows-msvc.zip` over `...-windows-gnu.zip`.
-6. A tar archive over a zip, both over a single binary, that over an installer,
-   and a `.dmg` over a `.pkg`.
-7. The smaller asset, when the host reports sizes.
-8. The shortest name.
-
-When one platform has an asset named after the repo, a platform that has only
-another program's asset gets no artifact. An installer such as a `.deb` is
-named after the distro's package, so its name does not count.
-
-When other assets fit your machine as well, in any format, `oku manifest init`
-lists them on stderr and `oku add --dry-run` lists them under `also fits`. The
-manifest does not name them, so its text is the same on every machine. An
-`oku update` on another machine does not change it in `oku.lock`.
-
-| For | Words it looks for in an asset name |
-|---|---|
-| `linux` | `linux` |
-| `darwin` | `darwin`, `macos`, `macosx`, `apple`, `osx`, `mac` |
-| `windows` | `windows`, `win64`, `win32`, `win` |
-| `amd64` | `x86_64`, `x86-64`, `amd64`, `x64`, `64bit`, `64-bit` |
-| `arm64` | `aarch64`, `arm64` |
-| `386` | `i386`, `i686`, `386`, `ia32`, `32bit`, `32-bit` |
-| `arm` | `armv7`, `armv7l`, `armhf`, `arm` |
-| `riscv64` | `riscv64` |
-| any arch, on `darwin` | `universal`, `universal2`, `all` |
-| `glibc` | `gnu`, `glibc`, `gnueabi`, `gnueabihf` |
-| `musl` | `musl`, `musleabi`, `musleabihf` |
-
-### How inference reads an asset
-
-- The version starts at the first digit of the tag, and everything before it
-  becomes `strip_prefix`. `v1.2.0` gives `"v"` and `jq-1.8.1` gives `"jq-"`.
-- It downloads assets and looks inside. It opens one asset per archive ending
-  and OS, so a Windows zip gets its own layout, and the tar archives of one OS
-  share one.
-- `oku add` opens assets for your machine and for the `[lock]` platforms only.
-  Another platform gets an artifact when its asset has the ending of one oku
-  opened anyway, without an app of the other OS. Otherwise oku leaves it out, as it leaves out a platform whose
-  asset it cannot read. `oku manifest init` opens one for every platform,
-  because a published manifest serves them all.
-- The program is the executable named after the repo, else the only
-  executable. A repo's name may add a suffix to its program's, as
-  `skhd.zig` does. When the asset for your machine is named after the part
-  before the suffix, as `skhd-arm64-macos.tar.gz`, that part names the program
-  and the package. In an archive with no executable files, which is what a zip made
-  on Windows is, it is the file named after the repo.
-- When every archive and single binary of the release is named after one
-  program, oku looks for that program before the repo's. So `mvdan/sh`, whose
-  assets are `shfmt_v3.10.0_linux_amd64` and the like, runs `shfmt`, and
-  `neovim/neovim` runs `bin/nvim`. The package keeps the repo's name.
-- A program whose file is named after its asset, as `gdu_darwin_arm64` in
-  `gdu_darwin_arm64.tgz`, gets a `bin` table that gives it the package's name,
-  `{ name = "gdu", path = "gdu_darwin_arm64" }`. Each artifact names the file of
-  its own asset. oku takes the file even when the archive gives it no exec bit.
-  An asset whose name holds the version gets no such table, because a `bin`
-  path takes no variables.
-- Libraries (`.so`, `.dylib`, `.dll`) and scripts (`.sh`, `.ps1`, `.bat`,
-  `.cmd`) are not programs, even when the archive marks them executable.
-- A desktop entry is an `app` of a Linux artifact only.
-- An executable next to the program is a program too when its name starts
-  with the program's name and a `-`, such as `age-keygen` next to `age`. In a
-  Windows zip an `.exe` of such a name counts.
-- Other programs next to it stay out, such as `uvx` next to `uv`. `oku add`
-  names them and prints the command that adds them, such as
-  `oku add github:astral-sh/uv --bin uv --bin uvx`. `oku add --dry-run` lists them
-  under `also holds`, and `oku manifest init` names them on stderr.
-- With `--bin`, the programs are the files it names instead.
-- A single top-level directory becomes `strip = 1`.
-- Files ending in `.1` become `man`. With more than 8 of them only the
-  program's own page is kept.
-- An asset that holds a macOS app bundle, `Name.app/Contents/...`, gives
-  `app = ["Name.app"]`. A program of the bundle in `Contents/MacOS`, or in a
-  `bin` directory under `Contents/Resources`, becomes `bin` when its name
-  starts with the package's, as `omniwmctl` of `omniwm`. The program that opens
-  the app, which `CFBundleExecutable` in the bundle's `Info.plist` names, stays
-  out unless it has the package's name, as `kitty` does. A command replaces a
-  program of the same name beside the bundle, so the command runs the app's
-  own program.
-- A Linux desktop entry, `*.desktop`, becomes `app` when it runs one of the
-  programs and a desktop shows it in its menu, which leaves out one with
-  `Terminal=true`, `NoDisplay=true` or `Hidden=true`.
-- A Windows program for the GUI subsystem, which opens no console, becomes
-  `app` as well as `bin`. Its PE header says which subsystem it is for.
-- oku opens one asset of each OS and ending, so an artifact never names an app
-  of another OS.
-
-### How inference finds a checksum
-
-- It uses `<asset>.sha256` or `<asset>.sha256sum` as `sha256_url` when that
-  exists. Otherwise it takes a shared file, one with `checksum`, `sha256sum` or
-  `shasums256` in its name, or `sha256.txt`. It skips signatures, every
-  `.shasum` file, which holds a SHA-1, and the `.sha256` or `.sha256sum` file
-  of another asset.
-- When a release has one such file for each OS or platform, such as
-  `tool-mac-checksums.txt` or `tool-linux-arm64-checksums.txt`, oku takes the
-  one that names the asset's OS and arch, then one that names its OS or arch
-  alone, then a generic file such as `checksums.txt` or `SHA256SUMS`. It never
-  takes a file that names another OS or arch.
-- When GitHub reports a digest for the asset, oku reads the checksum file and
-  skips it if it states another digest. zellij's files do that, because they
-  hash the program inside the archive. oku then checks the download against
-  GitHub's digest.
-- With no checksum file and no digest, oku trusts the package on first use, see
-  [Security](security.md).
-
-### How inference finds signatures
-
-A release on github.com may carry [Sigstore signatures](#sigstore-signatures)
-and [SLSA provenance](#slsa-provenance) of its files. oku looks for them beside
-the checksum file and beside the asset:
-
-| The release holds | The manifest gets |
-|---|---|
-| `<file>.sigstore.json`, `<file>.bundle` or `<file>.cosign.bundle` | `sha256_url_bundle` for the checksum file, `sigstore_bundle` for the asset |
-| `<file>.sig` with `<file>.pem`, `.cert` or `.crt` | `sha256_url_signature` and `sha256_url_certificate`, or `sigstore_signature` and `sigstore_certificate` |
-| A `.pub` file with `cosign` in its name, and a bundle or `<file>.sig` that its key signed | `signing_key`, and `sha256_url_bundle` or `sha256_url_signature` for the checksum file, `sigstore_bundle` or `sigstore_signature` for the asset |
-| GitHub artifact attestations of the asset | `attestations = true` |
-| `<asset>.intoto.jsonl`, or the release's one `.intoto.jsonl` file | `provenance` |
-
-- oku reads the certificate of the first attestation, then that of the
-  signature of the checksum file, then that of your machine's asset. It keeps them only when the certificate names a
-  GitHub Actions run for the repo itself, and takes the run's workflow as
-  `signer_workflow`. A signature from another repo stays out.
-- With no signature by a workflow of the repo, oku looks for a cosign public
-  key. The release must hold one `.pub` file with `cosign` in its name. oku
-  keeps the key as a [cosign `signing_key`](#cosign-key) only when the key
-  made the bundle or `.sig` of the checksum file or of your machine's asset. A key from the repo's files, not the release, stays out.
-- oku keeps provenance only when its certificate names a builder that
-  slsa-verifier trusts, run for the repo.
-- Reading the certificate, or the signature by a key, does not check the log.
-  oku checks the signatures and the log when it installs, and `oku.lock` pins
-  the workflow or the key from then on. The files of the
-  other platforms must come from the same workflow, which oku checks when
-  that platform installs.
-
-### A release for some platforms
-
-A release for one OS, such as a macOS app shipped as a `.dmg`, cannot pin the
-other platforms in `[lock]`. `oku add` pins that OS alone and writes
-`when = { os = "darwin" }` on the package's entry in `oku.toml`, see
-[New machine](../guides/new-machine.md). When the release has no asset for your
-machine, oku infers the manifest from the first `[lock]` platform that has one,
-and `oku add` pins the package without installing it.
-
-### When inference picks wrong
-
-When the install from an inferred manifest fails, the error says which asset oku
-chose for your machine, which other assets fit, and the `oku add --asset`
-command that picks one. `--verbose` adds the manifest oku inferred.
-
-```
-$ oku add github:owner/repo --asset 'tool-*-macos.zip' --bin tool-cli
-```
-
-- `--asset` is a glob that must name exactly one asset of the release, and oku
-  uses that asset for your machine.
-- `--bin` is the file name of the program inside the assets.
-- Both apply to an inferred manifest only. `oku add` fails when you pass them
-  for a ref that has a manifest.
-
-Limits of inference:
-
-- The repo has no releases, or no asset for your machine or a `[lock]`
-  platform. The error lists the asset names it saw. Pass one to `--asset`.
-- The archive holds several executables and none is named after the repo. Pass
-  the right one to `--bin`.
-- It names the package after the repo, so `github:cli/cli` installs a package
-  called `cli` whose program is `gh`. Commit a manifest to choose the name.
-- It writes no completions, and no `lib`, `include`, `share` or `font`. Commit
-  a manifest for those.
-
-### Registry packages
-
-`oku add npm:@scope/name` infers a manifest from the npm registry. It has
-`version.from = "npm"`, the registry's download as its artifact, and one
-[`bin` table](#run-a-program-through-an-interpreter) for each program in the
-package's `bin`. A package that lists dependencies gets an
-[npm build](#npm-with-package) instead. `pypi:`, `go:` and `cargo:` refs always
-get a build with a [vendor step](#vendoring) and `package`. Where the runtimes
-come from is in [Registry packages](../guides/npm-pypi-go-cargo.md).
-
-### Recipes of other package managers
-
-`oku add cask:<token>` and `oku add scoop:<name>` read the recipe of a Homebrew
-cask or a Scoop manifest and translate it into a manifest of oku's own. The
-manifest downloads from the vendor, the same URLs the recipe uses, and never
-from Homebrew or Scoop. After that, the recipe only matters to `oku update`,
-which translates it again.
-
-| The recipe says | The manifest gets |
-|---|---|
-| A download for each platform. For a cask, macOS arm64 and Intel, and Linux when it has a Linux build. For Scoop, each arch. | One `[[artifact]]` per platform, with a `match` |
-| A URL with the version in it, `#{version}` or `$version` | `url` with `{{version}}` |
-| A cask's `app`, `binary`, `font`, `manpage`, `app_image` | `app`, `bin`, `font`, `man`, and `bin` for an AppImage |
-| A cask's `.pkg` or `suite` | The apps that the package installs into Applications, or the apps in the suite. The programs the cask links, found where the package puts them. With no app and no such program, the programs under its `bin` folders, or else the one program named after the cask. oku opens the download to find them, on macOS only. |
-| A cask's `artifact` that moves a folder | The folder in the download, for a `binary` inside it |
-| Scoop's `bin`, `extract_dir`, `shortcuts` | `bin`, `strip`, and an [`app`](#apps-and-fonts) entry with the shortcut's name for each shortcut |
-| Scoop's `bin` with arguments | A [`bin` table](#run-a-program-through-an-interpreter) with `run` and `args` |
-| Scoop's `env_add_path` | Every program in that folder of the download, which oku opens to find them |
-| Scoop's `depends` | [`[runtime] deps`](#runtime) on `scoop:` refs, without 7zip, lessmsi, innounp and dark, which Scoop needs only to unpack |
-| A cask's livecheck, or Scoop's checkver, that reads GitHub releases | `from = "github-releases"` |
-| One that follows a redirect | `from = "redirect"` with a `regex`. Without a regex, the regex finds the version in the file name of the download. |
-| One that matches a regex at a URL, or reads one JSON key there | `from = "page"` with a `regex` |
-| A `strategy :json` or `:xml` block that reads fields of the feed, of its items in a loop, or of a property list, and returns them joined with commas, or a block of one line such as `json["releases"]&.map { \|r\| r["version"] }` or `json.dig("full", "host_version")&.join(".")` | `from = "page"` with [`json`](#read-fields-of-a-feed), and a `regex` when the block matches one. Any other Ruby in the block leaves the version pinned. |
-| One that reads a Sparkle feed for its short version | `from = "sparkle"` |
-| No rule at all, and a download from GitHub releases | `from = "github-releases"` of that repo |
-| A cask's `#{version.csv.first}`, `#{version.major}`, `#{version.no_dots}` and the like | `{{version_part1}}`, `{{version_major}}`, `{{version_nodots}}` and the like. A cask's version `1.2.3,45` becomes `1.2.3+45`. |
-| A livecheck that joins its regex's groups with commas, or Sparkle's version with no block | `join = "+"` |
-| Scoop's `$cleanVersion`, `$majorVersion`, `$minorVersion`, `$patchVersion`, `$underscoreVersion`, `$dashVersion` | `{{version_nodots}}`, `{{version_major}}` and the like |
-
-`oku add cask:owner/tap/token` reads a cask of another tap, the file
-`Casks/<token>.rb` of the GitHub repo `owner/homebrew-tap`. The Homebrew API
-has the official casks alone, so oku reads the tap's Ruby file for the values
-it declares and never runs it:
-
-- `version`, `sha256` with `arm:` and `intel:`, `url`, `desc`, `homepage`,
-  `arch arm: ..., intel: ...`, `depends_on arch:`, and the stanzas that place
-  files, such as `app` and `binary`.
-- `#{version}` and its parts, `#{arch}`, `#{HOMEBREW_PREFIX}` and `#{appdir}`
-  in those values.
-- `on_arm` and `on_intel` blocks, and local variables that hold a string, as
-  in `url_arm = "..."` and then `url url_arm`.
-- A `binary` whose target is a folder of shell completions is no program.
-
-A cask that picks a value with Ruby logic, such as `if`, or names another
-`#{...}`, is refused. The rest of the translation is the one in the table above.
-
-`oku add aqua:owner/repo` translates the repo's entry in the
-[aqua registry](https://github.com/aquaproj/aqua-registry), which names the
-release file of each platform:
-
-| The entry says | The manifest gets |
-|---|---|
-| The rule for the newest releases, the first whose `version_constraint` is `"true"` or only sets a lowest version, such as `semver(">= 5.2.1")` | Its asset, format, files and checksum. oku leaves out the rules for older releases. |
-| `asset` with `{{.Version}}`, `{{.SemVer}}` or `{{trimV .Version}}` | `url` with `{{tag}}` or `{{version}}`. `{{.SemVer}}` is the tag without `version_prefix`, as aqua reads it, so it keeps a `v` that follows the prefix. |
-| `{{.OS}}` and `{{.Arch}}`, with `replacements` and `overrides` | One `[[artifact]]` per platform, each with its own file name |
-| `supported_envs`, `rosetta2`, `windows_arm_emulation` | The platforms it covers. Rosetta 2 and Windows emulation run the Intel build on arm64. |
-| `files` with a `src` | `bin`. A folder named after the version at the top becomes `strip`. On Windows a program gets `.exe`. |
-| `checksum` of type `github_release` with sha256 | `sha256_url` |
-| `cosign` of the checksum, with a bundle from the release, or with `--signature` and `--certificate` | `sha256_url_bundle`, or `sha256_url_signature` and `sha256_url_certificate`, and its workflow as `signer_workflow` |
-| `cosign` of the file, the same way | `sigstore_bundle`, or `sigstore_signature` and `sigstore_certificate`, and its workflow as `signer_workflow` |
-| `github_artifact_attestations` | `attestations = true`, and its `signer_workflow` |
-| `slsa_provenance` of type `github_release`, with no other `source_uri` or `source_tag` | `provenance` |
-| `version_prefix` | `strip_prefix`, with what comes between it and the version in the newest tag, so tags such as `kustomize/v5.4.1` give `strip_prefix = "kustomize/v"`. With no `version_prefix`, a tag such as `knative-v1.23.0` gives `strip_prefix = "knative-v"`. |
-| `type: http` with a `url` | That `url` as the download, and the repo's releases as the version source |
-
-`oku add winget:Publisher.Package` reads the newest version of a package of
-[winget's community manifests](https://github.com/microsoft/winget-pkgs).
-winget records no rule for new versions, so the manifest follows the GitHub
-releases its download comes from, or pins that version with its sha256.
-
-| The installer says | The manifest gets |
-|---|---|
-| `Architecture` `x64`, `arm64`, `x86` or `neutral` | One `[[artifact]]` per arch, for Windows |
-| `InstallerType: portable` | The program itself, named after its first command |
-| `zip` with `NestedInstallerType: portable` | `bin` from `NestedInstallerFiles`, with `PortableCommandAlias` as the name. A folder named after the version becomes `strip`. |
-| `msi` or `wix` | The programs that `Commands` names, or else the one named after the package. oku opens the MSI to find them, on Windows only. |
-| `exe`, `inno`, `nullsoft`, `burn`, `msix`, `appx` | Nothing. These installers run when they install, so oku refuses an arch that has only them. |
-
-When an arch has several installers, oku takes one it can place, then one for
-the user's scope, then one for English.
-
-```toml
-# Translated from the Homebrew cask obsidian.
-[package]
-name = "obsidian"
-homepage = "https://obsidian.md/"
-
-[version]
-from = "page"
-repo = "https://raw.githubusercontent.com/obsidianmd/obsidian-releases/master/desktop-releases.json"
-regex = "\"latestVersion\"\\s*:\\s*\"([0-9][0-9A-Za-z._+-]*)\""
-
-[[artifact]]
-match = { os = "darwin" }
-url = "https://github.com/obsidianmd/obsidian-releases/releases/download/v{{version}}/Obsidian-{{version}}.dmg"
-bin = [{ name = "obsidian", path = "Obsidian.app/Contents/MacOS/obsidian-cli" }]
-app = ["Obsidian.app"]
-
-[[artifact]]
-match = { os = "linux", arch = "amd64" }
-url = "https://github.com/obsidianmd/obsidian-releases/releases/download/v{{version}}/Obsidian-{{version}}.AppImage"
-bin = ["obsidian"]
-```
-
-- oku reads the Ruby of a cask as text and never runs it.
-- An aqua template that uses a function oku has no match for, such as
-  `{{title .OS}}`, fails and names it.
-- oku keeps a `cosign` check that names a GitHub Actions workflow and the
-  release's tag, either as `--certificate-identity` ending in
-  `@refs/tags/{{.Version}}`, or as `--certificate-identity-regexp` with
-  `--certificate-github-workflow-ref refs/tags/{{.Version}}`.
-- A `cosign` check with `--key` becomes a [cosign `signing_key`](#cosign-key).
-  When oku translates the entry, it downloads the key from its URL at the
-  newest release and writes the key into the manifest. `oku.lock` pins that
-  key, so a later translation that finds another key stops until
-  `--accept-key`. A check with `--insecure-ignore-tlog`, or whose key oku
-  cannot read, stays out.
-- A URL template counts only when it gives back the recipe's own download
-  for the recipe's version, on every platform. Other parts of the URL keep
-  the value they have in that download, such as `arm64` for `#{arch}`.
-- When the rule's URL differs by platform, each artifact gets its own
-  [`version` table](#a-version-for-each-platform).
-- When no template gives back the download, when oku has no source for the
-  rule, such as a livecheck that runs Ruby, or when a file inside the
-  download is named after the version, the manifest pins the recipe's version
-  with the recipe's URLs and sha256 digests. A comment at the top says why.
-  `oku update` then moves when the recipe moves.
-- A manifest that follows versions has no checksum, so oku trusts the first
-  download of each version and pins its digest, unless GitHub reports one.
-- oku runs no script of a recipe. A script that only sets up the app, such as
-  a cask's `postflight` or Scoop's `pre_install`, `post_install` and
-  `persist`, stays out of the manifest, and a comment at the top names it. A program whose
-  Scoop arguments name a Scoop folder runs without them, and the comment says
-  so.
-- oku refuses a recipe whose files an installer makes: a cask's `installer`,
-  a Scoop `installer` with a `file`, `innosetup`, and a Scoop script that
-  unpacks the download. A Scoop arch whose download needs such a script gets
-  no artifact. oku refuses a cask with a kernel extension too.
-- oku refuses programs that come from two parts of one `.pkg`, because the
-  installer puts the parts in one folder and oku keeps each part apart.
-- `--asset` and `--bin` do not apply.
-
-### A URL of the download
-
-`oku add https://host/tool-1.2.3-linux-amd64.tar.gz` installs from a URL that is
-the package itself. A URL whose path ends in `.toml` is always a manifest. oku
-reads any other URL as a manifest first, and takes it as the download when it
-does not parse as one or is larger than 1 MiB.
-
-- The inferred manifest has one artifact, for the OS and arch of the machine
-  that ran `oku add`. `oku sync` on another kind of machine fails with "no
-  artifact".
-- The package name is the file name up to its version, and the version is the
-  first `1.2.3` in the file name. A file name with no version takes it from a
-  folder of the URL, as `.../download/v1.19.0/tool-linux-amd64` gives `1.19.0`,
-  and its name ends before the first OS or arch word. With no version in the
-  folders either, the version is `0`.
-- The version is fixed, so `oku update` never changes it. To get a newer
-  version, add that version's URL, or write a manifest that
-  [follows a download URL](#follow-a-download-url).
-- oku finds the program the way it does in a release asset, and `--bin` names
-  it when that fails. `--asset` does not apply.
-- A URL on its own has no checksum, so oku trusts the download on first use and
-  pins its digest in `oku.lock`.
+When a repo has no manifest, oku writes one from its newest release. It also
+translates the recipes of other package managers. [Inferred
+manifests](inference.md) says how oku picks each value.
 
 ## The build environment
 
@@ -2122,9 +1702,9 @@ A `run` step does not see the user's environment. On macOS and Linux it gets:
 A tool the build uses must therefore be in `needs`. With `cargo` the build also
 gets the `rustc` on the user's `PATH`, because cargo runs it. The step's `shell`
 comes from this `PATH` too, and never from the one oku runs with. A `needs` tool
-is on `PATH` as a link under its own name, not with its directory, so a `cc`
-from a Nix profile or a Homebrew `bin` does not put that directory's `python` or
-`make` on `PATH` too. The link keeps the tool in its real directory, so a
+is on `PATH` as a link under its own name, not with its directory. A `cc` from a
+Nix profile or a Homebrew `bin` therefore does not put that directory's `python`
+or `make` on `PATH` too. The link keeps the tool in its real directory, so a
 compiler driver still finds the assembler and linker beside itself.
 
 oku lets two tools read the files they keep in the home directory:

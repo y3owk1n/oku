@@ -1,8 +1,7 @@
 # Undo a change and free space
 
-This guide puts your machine back the way it was before a change, frees the
-disk space that old versions hold, and removes oku itself when you are done
-with it.
+This guide puts your machine back the way it was before a change, and frees the
+disk space that old versions hold. It also shows how to remove oku itself.
 
 ![oku update moves ripgrep from 14.1.1 to 15.2.0, and oku rollback puts 14.1.1 back](../demos/11-history.gif)
 
@@ -72,13 +71,13 @@ generation 1 is active, 1 package: - fd
 ~/.config/oku/oku.toml still lists fd, so `oku sync` will install it again. Run `oku remove fd` to drop it.
 ```
 
-When your list's `version` leaves out the version the generation holds, as
-`version = "15"` does for ripgrep 14.1.1, oku says the next `oku sync` moves
-it again and to set `version = "14.1.1"` to keep it.
+The `version` in your list may leave out the version that the generation holds,
+as `version = "15"` does for ripgrep 14.1.1. oku then says that the next
+`oku sync` moves the package again. To keep 14.1.1, set `version = "14.1.1"`.
 
-In the other case, the generation holds a package that your list no longer
-names. oku then prints a notice with the `oku add` command that keeps it. oku leaves that notice
-out when your list includes other lists.
+When the generation holds a package that your list no longer names, oku prints a
+notice with the `oku add` command that keeps it. oku leaves that notice out when
+your list includes other lists.
 
 If you keep `oku.lock` in git, commit it again after a rollback.
 
@@ -231,9 +230,9 @@ unfinished, until `oku sync` has put the machine back.
 
 The cache lives in `~/.cache/oku`, and plain gc leaves it alone.
 `oku gc --cache` also deletes the downloads that no kept store path was made
-from, such as old versions and the downloads of your other lock platforms, the
-downloads that no install has used for two days, and the API answers that no
-command has read for 30 days:
+from, such as old versions and the downloads of your other lock platforms. It
+deletes two more kinds of file, the downloads that no install has used for two
+days and the API answers that no command has read for 30 days:
 
 ```
 $ oku gc --keep 1 --cache

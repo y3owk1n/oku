@@ -1,8 +1,8 @@
 # Set OS settings from your list
 
-You end up with per-user settings of macOS, Windows or GNOME, such as the Dock,
-key repeat or dark mode, written from `oku.toml` and put back as they were when
-you remove them.
+You end up with per-user settings of macOS, Windows or GNOME in `oku.toml`, such
+as the Dock, key repeat or dark mode. When you remove one from the list, oku
+puts back the value it had before.
 
 Each OS has its own table, because a setting of one OS has no counterpart on
 another:

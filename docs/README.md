@@ -64,6 +64,7 @@ Pick the task you have.
 | [Commands](reference/commands.md) | Every command and flag, what it prints, its JSON and exit codes |
 | [oku.toml](reference/oku-toml.md) | Every key of your list and of `config.toml` |
 | [Manifest](reference/manifest.md) | Every key of a package manifest, build steps and the sandbox |
+| [Inferred manifests](reference/inference.md) | How oku writes a manifest from a release or from another tool's recipe |
 | [Refs](reference/refs.md) | Every way to point oku at a package, sources and tokens |
 | [oku.lock](reference/lock.md) | The lock file format |
 | [Paths](reference/paths.md) | Where oku keeps things, environment variables, what it writes elsewhere |

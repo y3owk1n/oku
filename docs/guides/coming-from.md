@@ -9,10 +9,10 @@ settings. `oku.lock` pins every download by sha256, and one
 [generation](../how-oku-works.md#generation) covers all of it, so
 `oku rollback` undoes packages, files and settings together.
 
-oku has no package catalogue of its own. A package is a manifest in the
-author's repo, a URL, a local file, a repo with no manifest at all, a package
-of npm, PyPI, Go or crates.io, or a Homebrew cask, Scoop, winget or aqua recipe
-that oku translates. See [Add packages](add-packages.md).
+oku has no package catalogue of its own. A package is a manifest in the author's
+repo, at a URL or in a local file. It may also be a repo with no manifest, or a
+package of npm, PyPI, Go or crates.io. oku also translates the recipes of
+Homebrew casks, Scoop, winget and aqua. See [Add packages](add-packages.md).
 
 ## Homebrew and a Brewfile
 
@@ -156,6 +156,6 @@ Where oku differs:
 - A change that fails partway undoes itself.
 - Per-user settings work on Windows and Linux too, through `[registry]` and
   `[dconf]`.
-- A build from source runs in a sandbox with no access to your home
-  directory, and no network except for its vendor steps and the `run` steps
-  that ask for it, on macOS and Linux.
+- On macOS and Linux a build from source runs in a sandbox with no access to
+  your home directory. It has no network, except in its vendor steps and in the
+  `run` steps that ask for it.

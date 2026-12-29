@@ -116,9 +116,9 @@ files.
    Add `--yes` to approve the build steps of packages that build from source,
    instead of answering a prompt for each.
 
-`oku sync` installs every package at the version, the commit and the sha256
-that `oku.lock` pins, so the new machine gets the same bytes and the same
-store paths as the machine that wrote the lock.
+`oku sync` installs every package at the version, the commit and the sha256 that
+`oku.lock` pins. The new machine gets the same bytes and the same store paths as
+the machine that wrote the lock.
 
 When the lock has no entry for the new machine's platform, oku resolves each
 package for it and adds that entry. It does not change the entries of other
@@ -316,8 +316,8 @@ so its entry in ~/.config/oku/oku.toml says when = { os = "darwin" }
 - When your own machine is one of the platforms left out, `add` pins the
   package for the others and installs nothing. It fails only when the package
   has nothing for your machine or for any `[lock]` platform.
-- oku pins a package whose `when` leaves out your machine, with its deps, for
-  the platforms that `when` matches, and prints a line such as
+- When a package's `when` leaves out your machine, oku pins the package and its
+  deps for the platforms that `when` matches. It prints a line such as
   `patchelf 0.18.0, pinned and not installed on darwin-arm64`.
 - When a new version drops a platform, `oku update` narrows the `when` the same
   way. It never widens one. When a new version gains a platform, it tells you,
@@ -358,8 +358,8 @@ adopted github:you/machines with 23 locked packages
 profile now holds 23 packages, generation 1, 12s
 ```
 
-oku reads the list and the lock beside it at the same commit, then writes a
-global `oku.toml` that holds only `include = ["github:you/machines"]` and an
+oku reads the list and the lock beside it at the same commit. It then writes a
+global `oku.toml` that holds only `include = ["github:you/machines"]`, and an
 `oku.lock` that starts from the published one. The lock's name follows the
 list's, so `oku.toml` pairs with `oku.lock` and `base.toml` with `base.lock`.
 Without a lock beside the list, oku prints a notice and resolves every package

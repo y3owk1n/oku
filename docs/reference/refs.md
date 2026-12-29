@@ -49,14 +49,13 @@ always infers one. How each installs, and the runtime it needs, is in
 [npm, PyPI, Go and cargo](../guides/npm-pypi-go-cargo.md).
 
 `cask:`, `scoop:`, `aqua:` and `winget:` read a recipe of Homebrew, Scoop, the
-aqua registry or winget once, and oku writes a manifest of its own from it, see
-[Recipes of other package managers](manifest.md#recipes-of-other-package-managers).
+aqua registry or winget once. oku writes a manifest of its own from it. See
+[Recipes of other package managers](inference.md#recipes-of-other-package-managers).
 None needs brew, scoop, aqua or winget on the machine. `aqua:owner/repo` and
 `github:owner/repo` are separate sources, and oku reads only the one the ref
-names. `scoop:<bucket>/name` takes any
-bucket that Scoop knows by name, such as `extras`, `versions` or `java`, except
-`nonportable`. `scoop:owner/repo/name` reads any bucket in a GitHub repo, from
-its `bucket/` folder or its top.
+names. `scoop:<bucket>/name` takes any bucket that Scoop knows by name, such as
+`extras`, `versions` or `java`, except `nonportable`. `scoop:owner/repo/name`
+reads any bucket in a GitHub repo, from its `bucket/` folder or its top.
 
 A ref to a [list](oku-toml.md#include) has the same forms. It reads
 `oku.toml` in place of `oku.pkg.toml`, and a `#name` reads `name.toml` at the
@@ -173,11 +172,10 @@ oku keeps each API answer in its cache and asks next time only whether it
 changed. With `GITHUB_TOKEN` set, GitHub does not count an unchanged answer
 against the rate limit. One command asks for each answer, each list of versions
 and each checksum file once, however many packages share the repo or the
-registry package. oku first reads a repo's newest 30 GitHub releases, and
-only when none fits reads the whole list 100 at a time, up to 1000, asking for
-the pages after the first at once, four at a time. When
-GitHub says oku sent too many requests too fast, oku stops and says how many
-seconds to wait.
+registry package. oku first reads a repo's newest 30 GitHub releases. When none
+of them fits, it reads the whole list in pages of 100, up to 1000 releases.
+After the first page it asks for four pages at a time. When GitHub says oku sent
+too many requests too fast, oku stops and says how many seconds to wait.
 
 ## When a source changes its format
 
@@ -225,7 +223,7 @@ A host that is not listed gets no token, and a private repo there fails as if
 there were none.
 
 When `GITHUB_TOKEN` or `GH_ENTERPRISE_TOKEN` is not set and the `gh` CLI is on
-`PATH`, oku runs `gh auth token --hostname <host>` once per run and sends that
+`PATH`, oku runs `gh auth token --hostname <host>` once per run. It sends that
 login to the same host only. For a GitHub Enterprise Server it asks `gh` only
 when `[forge] hosts` lists the host.
 
@@ -238,7 +236,7 @@ Set the token of the host, as listed above. `oku sync` on another machine
 needs the token too.
 
 - On Codeberg, a Gitea or Forgejo server, and GitLab, oku sends the token with
-  the API requests and with the downloads of a release, so a private repo
+  the API requests and with the downloads of a release. A private repo then
   installs like a public one.
 - On github.com the token reads a private repo's manifest and releases. The
   download link of a private release answers 404, so oku then finds the file
