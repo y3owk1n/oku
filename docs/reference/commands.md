@@ -36,7 +36,7 @@ per command. These are `add`, `remove`, `list`, `sync`, `update`, `outdated`,
 |---|---|
 | `0` | The command succeeded. |
 | `1` | The command failed. oku prints `oku: <reason>` on stderr, and the lines after it say what to do when there is something to do. |
-| `2` | With `--exit-code`, there is something to do: `outdated` found a version `oku update` would take, a `sync --dry-run` or `update --dry-run` would change something, on the machine or in `oku.lock`, or `self update --check` found a newer release. The output is the same as without the flag. A failure still exits with `1`. |
+| `2` | With `--exit-code`, there is something to do: `outdated` found a version that `oku update` would take, `self update --check` found a newer release, or a dry run of `sync` or `update` would change the machine or `oku.lock`. The output is the same as without the flag. A failure still exits with `1`. |
 | the command's code | `oku exec`, `oku run` and `oku shell -- <command>` exit with the code of the program they ran, and add no message. |
 
 `oku doctor`, `oku verify` and `oku manifest lint` exit with `1` when they
@@ -252,8 +252,8 @@ With no names it updates every package of the list.
 | `--accept-unverified` | As in `oku add`. |
 | `--verbose`, `-v` | Shows build output, and a manifest that oku inferred. |
 
-It reads the newest commit of forge and `git+` refs, moves each package to the
-newest version it may take, accepts changed manifests, and accepts a new
+It reads the newest commit of forge and `git+` refs, and moves each package to
+the newest version it may take. It accepts a changed manifest, and a new
 checksum when the manifest states one.
 
 - A package with a `version` in `oku.toml` moves to the newest version that
@@ -264,9 +264,9 @@ checksum when the manifest states one.
 - With no names it also reads included lists fresh, so packages they gained
   are installed and packages they lost are dropped. With names, includes stay
   pinned, so it never adds or drops packages.
-- When an included list from a repo or a URL changed since `oku.lock` pinned
-  it, or a file that it places changed, oku shows the lines that changed and
-  asks before it takes them. See
+- An included list from a repo or a URL, or a file that the list places, may
+  have changed since `oku.lock` pinned it. oku then shows the lines that changed
+  and asks before it takes them. See
   [Changed included lists](security.md#changed-included-lists).
 - A name that is in neither `oku.toml` nor its includes fails.
 - `oku update` is the only command that accepts a changed manifest or
@@ -643,9 +643,9 @@ not count, so a lock and a local manifest that git checked out with CRLF pass.
   `oku service restart <name>`.
 - oku prints `eza 0.23.5, built again` for each one.
 
-Use it for a build from an older oku that has no `vendor_sha256` in the lock,
-or after a change on the machine that a build depends on, such as a new
-compiler.
+Use it for a build from an older oku that has no `vendor_sha256` in the lock.
+Use it also after something changed that the build depends on, such as the
+compiler on the machine.
 
 `sync` and `update` install 16 packages at once.
 [`OKU_PARALLEL`](paths.md#environment-variables) sets another number. Builds from source run one at a time. Packages that need the same
@@ -1065,7 +1065,7 @@ identical files of store paths that an older oku installed, see
 |---|---|
 | `--keep N` | First deletes all generations of each profile except the newest N. The active generation always stays. N is at least 1. |
 | `--older-than AGE` | First deletes the generations of each profile older than AGE, a number of hours, days or weeks such as `12h`, `30d` or `2w`, the same ages that `--min-release-age` takes. It keeps the newest generation older than AGE, which was active then, so you can still roll back to how things were AGE ago. With `--keep`, a generation stays when either flag keeps it. With `--cache` and no `--cache-older-than`, it also sets how long a download and an API answer stay. |
-| `--cache` | Also deletes the downloads in the cache that no kept store path was made from, the downloads that no install has used for two days, and the API answers that no command has read for 30 days, see below. |
+| `--cache` | Also deletes downloads and API answers from the cache: the downloads that no kept store path was made from, those that no install has used for two days, and the API answers that no command has read for 30 days. See below. |
 | `--cache-older-than AGE` | Sets how long a download and an API answer stay without being read, and turns on `--cache`. It takes the same ages as `--older-than`, and oku uses it instead of `--older-than` for the cache. By itself it deletes no generation. |
 | `--dry-run` | Prints what would be deleted and deletes nothing. |
 
@@ -1123,8 +1123,8 @@ $ oku gc --keep 2
   ```
 - Windows refuses to delete a program that runs. When a program of an old
   generation or of an unused store path still runs, gc moves its files into a
-  `trash` folder beside the profiles or the store, and a later gc deletes them
-  once the program has ended.
+  `trash` folder beside the profiles or the store. A later gc deletes them once
+  the program has ended.
 - The kept generations keep their numbers, and no number is used twice.
 - A dep counts as used while any generation holds a package that depends on
   it.
@@ -1136,10 +1136,10 @@ $ oku gc --keep 2
   those of another user, and any other name that starts with `oku-`.
 - Without `--cache` it does not touch the cache directory. It never touches
   `oku.toml` or `oku.lock`.
-- With `--cache` it deletes the downloads that no kept store path was made from,
-  such as old versions and the downloads of other lock platforms, and the index
-  of downloads by url. It skips a file less than a day old, which a run that has
-  not written its lock yet may need. It leaves `git/` alone.
+- With `--cache` it deletes the index of downloads by url, and the downloads
+  that no kept store path was made from, such as old versions and the downloads
+  of other lock platforms. It skips a file less than a day old, which a run that
+  has not written its lock yet may need. It leaves `git/` alone.
 - It also deletes a download that no install has used for two days, even when a
   kept store path was made from it, and `--cache-older-than` or `--older-than`
   sets that age. The package still runs, because its store path holds the
@@ -1188,9 +1188,9 @@ One line says what `oku gc` frees, and what `oku gc --cache` frees, which
 includes it. Both count the generations that `[gc]` in
 [`config.toml`](oku-toml.md#configtoml) deletes. The last line appears when only
 old generations hold a store path and `config.toml` has no `[gc]`. The line
-about apps and fonts appears on a filesystem that clones. An app or a
-font oku placed there shares its blocks with the file in the store, and no
-filesystem says how many, so the size in its row is an upper bound.
+about apps and fonts appears on a filesystem that clones. An app or a font that
+oku placed there shares its blocks with the file in the store. No filesystem
+says how many, so the size in its row is an upper bound.
 
 | Area | What it holds |
 |---|---|
@@ -1654,7 +1654,7 @@ oku: doctor found 1 problem
 | Shell hook | Never. Without a hook line in a startup file you get a `note` with the line to add. |
 | `PATH` | The global profile's `bin` is not on `PATH`, or a program earlier on `PATH` has the name of an oku program. Several hidden programs are one line, because the fix is one change to `PATH`. |
 | Profiles | A package's store path is missing, or a link in a profile's `bin` points at nothing. `oku sync` installs a missing package again. |
-| Shared files | Never. You get a `note` when two identical test files in the store do not end up as [one copy on disk](paths.md#the-store), or when store paths from an older oku still wait for `oku gc` to share their files. |
+| Shared files | Never. You get a `note` when two identical test files in the store do not end up as [one copy on disk](paths.md#the-store). You also get one when store paths from an older oku still wait for `oku gc` to share their files. |
 | Old store paths | Never. You get a `note` when 50 store paths or more, and over half of all, are ones that `oku gc` deletes. You also get one when only old generations use that many and [`config.toml`](oku-toml.md#configtoml) has no `[gc]`. |
 | Secrets | The list has secrets and the age key file is missing, or a secret is a sops file and `sops` is neither in the list nor on `PATH`. |
 | Unfinished change | A change stopped halfway and oku has not put the machine back. `oku sync` does that first. |
@@ -1806,9 +1806,9 @@ It refuses, before it removes anything, while a system-scope app has its macOS
 system extension on. Turn the extension off from the app first.
 
 On Windows a program that oku installed may still run. Its files move to an
-`oku-uninstalled` folder beside the data directory or the shared store root,
-uninstall says so, and a background `cmd` deletes the folder once the program
-has ended.
+`oku-uninstalled` folder beside the data directory or the shared store root, and
+uninstall says so. A background `cmd` deletes the folder once the program has
+ended.
 
 Anything else in the config directory is yours, such as the sources of
 `[files]`, your own manifests or a `.git` directory. It stays, and uninstall
@@ -1924,7 +1924,7 @@ message, see [Troubleshooting](../troubleshooting.md).
 | `it chose the asset <name> for this machine` | An install from an inferred manifest failed. The lines after it list the other assets that fit and the `--asset` command that picks one. `--verbose` adds the manifest. |
 | `--asset and --bin apply when oku infers a manifest` | The ref has a manifest. |
 | `<name> has no [build], so it cannot be built from source` | `--from-source` on a manifest with artifacts only. |
-| `response is larger than the limit of <n> bytes` | An answer from a registry, a forge, a checksum file or a signature file is over the size oku reads, which is 128 MiB for npm and 1 MiB for a checksum file. oku reads none of it. |
+| `response is larger than the limit of <n> bytes` | An answer from a registry or a forge, or a checksum or signature file, is over the size oku reads. The limit is 128 MiB for npm and 1 MiB for a checksum file. oku reads none of it. |
 | `the build needs "<tool>", which is not on PATH` | Install that tool yourself. oku does not install `needs`. |
 | `<name> <version> needs approval to <what>, and this is not a terminal` | The manifest runs commands or sets `[env]` variables, and stdin is not a terminal. `<what>` is `run them`, `run it`, `set its variables`, or one of the first two with `and set its variables`. The next line says `pass --yes to approve`. Pass `--yes` after reading them. |
 | `dep <ref>: no version satisfies ">=9"` | A dep's version constraint matches nothing upstream. The versions found follow. |

@@ -96,14 +96,14 @@ covers the deps, and the store root unless the manifest says
   write that path into their files. oku writes `oku-meta.toml` last. A store
   path without it is a crashed build, and oku deletes it before it builds
   again. A build has no `pkg/`.
-- Store paths keep one copy of a file they have in common. When oku adds a
-  store path, it looks up each file of 8 KiB or more, by its bytes and exec
-  bit, in `store/.links/`. On APFS, btrfs and XFS a match becomes a clone,
-  which shares blocks on disk and keeps its own mode and time, so nothing
-  about the file changes. On other filesystems, ext4 and NTFS among them, it
-  becomes a hard link to one read-only file, with one mode and time for every
-  store path that has it, so that no store path can change another's.
-  `store/.links/paths/` records what each store path shares.
+- Store paths keep one copy of a file they have in common. When oku adds a store
+  path, it looks up each file of 8 KiB or more, by its bytes and exec bit, in
+  `store/.links/`. On APFS, btrfs and XFS a match becomes a clone, which shares
+  blocks on disk and keeps its own mode and time, so nothing about the file
+  changes. On other filesystems, such as ext4 and NTFS, it becomes a hard link
+  to one read-only file. That file has one mode and time for every store path
+  that holds it, so no store path can change another's. `store/.links/paths/`
+  records what each store path shares.
 - oku leaves some files apart: the files of a repo that `[files]` links into,
   on Windows every program and library, and a file with extended attributes.
   oku ignores the attributes that the kernel sets, such as
@@ -149,11 +149,11 @@ On Windows a generation holds shims and hard links in place of symlinks, and
 An app, a font or a service only works where the OS reads it, so oku copies or
 writes those out of the store. Finder, Spotlight and the font services do not
 treat a symlinked bundle or font as installed, so it has to be a copy. On APFS,
-btrfs and XFS the copy is a clone of the file in the store, which shares its
-blocks on disk, so an app takes its size once and the copy adds nothing. On
-other filesystems, ext4 and NTFS among them, oku copies the bytes. The copy is
-yours either way. Writing to it leaves the store path alone, and deleting the
-store path leaves the copy whole.
+btrfs and XFS the copy is a clone of the file in the store and shares its blocks
+on disk. An app then takes its size once, and the copy adds nothing. On other
+filesystems, ext4 and NTFS among them, oku copies the bytes. The copy is yours
+either way. Writing to it leaves the store path alone, and deleting the store
+path leaves the copy whole.
 
 | | macOS | Linux | Windows |
 |---|---|---|---|
@@ -243,10 +243,10 @@ The install scripts read `OKU_INSTALL_DIR` and `OKU_VERSION`, see
 `add`, `remove`, `sync`, `update` and `rollback` work in two parts.
 
 1. oku checks everything it can before it moves `current` or sets up anything.
-   It downloads, verifies and builds into the store, builds the new generation
-   beside the active one, decrypts secrets in memory, and checks that no app,
-   font or file would overwrite one it did not write. A failure here leaves the
-   active generation, files and settings as they were.
+   It downloads, verifies and builds into the store, and builds the new
+   generation beside the active one. It decrypts secrets in memory, and checks
+   that no app, font or file would overwrite one that oku did not write. A
+   failure here leaves the active generation, files and settings as they were.
 2. oku writes `pending.toml`, moves `current`, sets up apps, fonts, services,
    files and settings, writes `oku.toml` and `oku.lock`, and deletes
    `pending.toml`. When a step fails, oku undoes the steps before it, deletes
@@ -309,8 +309,8 @@ stale lock.
 
 Deleting the cache directory is safe. oku downloads again when it needs to.
 `oku gc` leaves the cache alone. `oku gc --cache` deletes the downloads that no
-kept store path was made from, the downloads that no install has used for two
-days, and the API answers that no command has read for 30 days, see
+kept store path was made from and those that no install has used for two days.
+It also deletes the API answers that no command has read for 30 days. See
 [`oku gc`](commands.md#oku-gc).
 
 An API answer holds the host's ETag, so the next lookup asks the host whether

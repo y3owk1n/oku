@@ -244,7 +244,8 @@ script can run through an interpreter. See
 
 oku checks every download against a checksum. For a manifest that follows
 `github-releases`, oku takes the sha256 that GitHub reports for each release
-file, so the fd manifest above needs no checksum key, and `lint` does not warn.
+file. The fd manifest above therefore needs no checksum key, and `lint` does not
+warn.
 
 When your files are not GitHub release files, publish a checksum. If your
 release has a checksum file, name it with `sha256_url`:

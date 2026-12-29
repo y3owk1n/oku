@@ -51,9 +51,9 @@ You can also add `system = true` by hand and run `oku sync --system`.
 
 ## Choose who a system service runs as
 
-A system service runs as you, from boot. Its program and the libraries it
-loads are in your store, which your user owns, so running them as root would
-let anything that runs as you become root at the next boot.
+A system service runs as you, from boot. Its program and the libraries it loads
+are in your store, which your user owns. If root ran them, anything that runs as
+you could become root at the next boot.
 
 A service that needs root, such as one that binds a port below 1024 or manages
 the network, says so in its entry:
@@ -162,8 +162,8 @@ needs `sudo`. `--yes`, or `-y`, skips the question. Without `--system`,
 `oku setup` fails and does nothing.
 
 When `/opt/oku` exists already and belongs to another user, or is a link,
-`oku setup --system` refuses it, since that user could have put programs in
-it that you would then run.
+`oku setup --system` refuses it. That user could have put programs in it that
+you would then run.
 
 oku records the root as `store_root = "/opt/oku"` in
 `~/.config/oku/config.toml`. Then:

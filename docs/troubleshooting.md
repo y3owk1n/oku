@@ -332,15 +332,15 @@ signed does this.
 oku: tool: signature check failed: the bundle at <url> does not show that you/tool/.github/workflows/release.yml signed <file>: ...
 ```
 
-The manifest names a `signer_workflow`, and the signature beside the release,
-or its attestation, came from another workflow, another repo or another tag,
-or does not cover the file oku downloaded. The end of the line says which.
+The manifest names a `signer_workflow`, and the signature or attestation of the
+release does not match. The signature came from another workflow, repo or tag,
+or it does not cover the file oku downloaded. The end of the line says which.
 When it ends in `rekor.sigstore.dev holds no entry of this signature`, nobody
 recorded the signature in Sigstore's log, which a forged signature also lacks.
 An error that names `the provenance at` comes from the same check for SLSA
-provenance, whose builder must be one that slsa-verifier trusts.
-oku installed nothing. A release that someone replaced looks like this, so ask
-the developer before you work around it.
+provenance, whose builder must be one that slsa-verifier trusts. oku installed
+nothing. A release that someone replaced looks like this, so ask the developer
+before you work around it.
 
 When the manifest names a new workflow, `oku update` stops with
 `oku.lock pinned the signer workflow ...`, and `oku sync` says that
@@ -356,13 +356,12 @@ add another version with @<version>
 ```
 
 The OpenSSF malicious packages list names that version, which usually means
-someone published it from a stolen account. oku installed nothing. When a
-build stops at a package its vendor step installed, the lines below the error
-name it, and a version of the package you asked for from before or after the
-incident usually avoids it. Read the
-advisory at `https://osv.dev/vulnerability/<id>`, then add a version from
-before or after the incident, such as `oku add npm:nx@21.4.0`. A package that
-`oku.lock` holds stays at its locked version, and `update` says so. See
+someone published it from a stolen account. oku installed nothing. When a build
+stops at a package that its vendor step installed, the lines below the error
+name that package. Read the advisory at `https://osv.dev/vulnerability/<id>`,
+then add a version of the package you asked for from before or after the
+incident, such as `oku add npm:nx@21.4.0`. A package that `oku.lock` holds stays
+at its locked version, and `update` says so. See
 [Malicious packages](reference/security.md#malicious-packages).
 
 ## A package changed since oku installed it
@@ -407,9 +406,9 @@ run `oku sync` without --locked, and commit oku.lock
 
 Run `oku sync` on a machine, commit the lock, and push. To pin other platforms
 from your own machine, name them in `[lock] platforms`, see
-[A new machine](guides/new-machine.md). A package whose own manifest has a
-`pip` vendor step with `requirements.txt` cannot be pinned from another kind
-of machine, so a machine of that platform has to build it once.
+[A new machine](guides/new-machine.md). oku cannot pin a package from another
+kind of machine when the package's own manifest has a `pip` vendor step with
+`requirements.txt`. A machine of that platform has to build it once.
 
 ## oku.lock has merge conflicts
 

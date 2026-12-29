@@ -25,10 +25,10 @@ command that appends it. The line is:
 if (Test-Path "$HOME\AppData\Local\oku\bin\oku.exe") { Invoke-Expression ((& "$HOME\AppData\Local\oku\bin\oku.exe" hook pwsh) -join [Environment]::NewLine) }
 ```
 
-It puts `oku.exe` and the programs oku installs on `PATH`, loads the
-completions of `oku` and of the programs you install, and applies a [project's](projects.md) programs while you
-are inside it. It wraps your `prompt` function and keeps `$LASTEXITCODE`. oku
-never edits your profile itself.
+It puts `oku.exe` and the programs oku installs on `PATH`, and loads their
+completions. While you are inside a [project](projects.md), it also applies the
+project's programs. It wraps your `prompt` function and keeps `$LASTEXITCODE`.
+oku never edits your profile itself.
 
 `$PROFILE` names the profile of the current host, such as
 `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`. The line also
@@ -75,7 +75,7 @@ copy in `shims\` stays.
 
 Windows refuses to delete a program that runs, and every link to it. When
 `oku gc` or `oku self uninstall` has to delete such a file, it moves the file
-aside on the same volume, finishes, and deletes the file once the program has
+aside on the same volume and finishes. It deletes the file once the program has
 ended.
 
 Switching generations takes two renames on Windows, one on macOS and Linux.

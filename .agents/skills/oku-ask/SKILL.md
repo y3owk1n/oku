@@ -28,6 +28,7 @@ Commands and keys change between releases, so answer from the installed version.
 | `reference/oku-toml.md` | Every key of `oku.toml` and `config.toml` |
 | `reference/refs.md` | Every way to name a package, versions, tokens |
 | `reference/manifest.md` | Every key of a package manifest |
+| `reference/inference.md` | How oku writes a manifest from a release or a recipe. Up to v0.19.0 this is in `reference/manifest.md`. |
 | `reference/paths.md` | Where oku keeps files, and its environment variables |
 | `reference/security.md` | What oku checks and when it asks |
 | `how-oku-works.md` | The list, the lock, the store and generations, and a glossary |
