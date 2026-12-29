@@ -126,6 +126,17 @@ changes for a user, such as
 `fix(store): refuse a 7z archive that claims too many files`. Leave
 out `!` and `BREAKING CHANGE`, because the maintainer picks the version.
 
+## Skills
+
+`.agents/skills/` holds the skills, and `.claude/skills` is a symlink to it.
+
+- `oku-create-pr` and `oku-add-config-key` are for work on this repo.
+- `oku-ask`, `oku-setup-config`, `oku-write-manifest` and `oku-troubleshoot` are
+  for users of oku, who have the binary and no checkout. The skills come from
+  `main` and the binary is often the last release, so point to `--help` and to the
+  docs of the installed version. Update them when a command, flag or key they name
+  changes.
+
 ## Edit this file
 
 Every agent session loads it. Add only a rule that the code does not show and

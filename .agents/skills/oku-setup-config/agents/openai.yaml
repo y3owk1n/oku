@@ -1,0 +1,4 @@
+interface:
+  display_name: "Set up oku"
+  short_description: "Change oku.toml, preview the change and apply it"
+  default_prompt: "Use $oku-setup-config to change my oku.toml, show me the preview, and apply it after I agree."

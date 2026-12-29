@@ -1,0 +1,4 @@
+interface:
+  display_name: "Write an oku manifest"
+  short_description: "Write and test an oku.pkg.toml for a tool"
+  default_prompt: "Use $oku-write-manifest to write an oku.pkg.toml for this tool and test it."

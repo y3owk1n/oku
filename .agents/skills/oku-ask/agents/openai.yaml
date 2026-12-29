@@ -1,0 +1,4 @@
+interface:
+  display_name: "Ask oku"
+  short_description: "Answer what oku can do and which command does it"
+  default_prompt: "Use $oku-ask to answer my question about oku from the installed version's help and docs."
